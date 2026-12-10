@@ -56,3 +56,9 @@ ExportOptions.plist
 /playwright/.cache/
 
 android/keystore.properties
+
+# Future test/coverage artifacts (existing tracked files are not removed by
+# ignore rules; see docs/test-artifacts-governance.md)
+/coverage/
+/blob-report/
+*.tsbuildinfo

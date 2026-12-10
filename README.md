@@ -1,26 +1,120 @@
 # InnovativeNovels
 
-Wave 0 establishes a Vite + React + TypeScript application shell and
-framework-independent domain contracts for catalog identity, reading position,
-reading progress, and chapter access.
+Vite + React + TypeScript 小說閱讀／創作應用，並以 Capacitor 包裝
+Android／iOS。程式碼中已包含 catalog、book detail、reader、library、
+authoring、PWA 與原生 wrapper 等模組；各功能在各平台的完成度與驗收狀態
+**待確認**，請以 [功能完成度矩陣](docs/feature-completion-matrix.md)
+逐項填寫證據後再對外宣稱，不要僅憑目錄或檔案存在判定完成。
 
-## Commands
+> 本 README 依 repo 現況（`package.json`、`src/`、Playwright 設定、CI）
+> 對齊，取代先前僅描述 Wave 0 shell 的版本。未在本次變更中實際驗證的
+> 平台行為（實機、商店簽章、離線／PWA 安裝等）均標示為待確認。
 
-- `npm test -- --run` — run the non-watch Vitest suite.
-- `npm run build` — type-check and build the application.
-- `npm run lint` — lint TypeScript and React source.
-- `npm run typecheck` — run TypeScript project checks.
+## 支援平台（依 repo 設定，驗收狀態待確認）
 
-## Architecture boundaries
+| 平台 | Repo 中的依據 | 狀態 |
+| --- | --- | --- |
+| Web（開發／預覽） | Vite `dev`／`preview` scripts | 待確認（見矩陣） |
+| PWA | `vite-plugin-pwa` 設定於 `vite.config.ts`、`public/` 圖示 | 待確認 |
+| Android | `android/`、`@capacitor/android` | 待確認（需 Android SDK／實機或模擬器） |
+| iOS | `ios/`、`@capacitor/ios` | 待確認（需 macOS／Xcode） |
 
-Dependency flow is `app → features/application/infrastructure`, then
-`features → application/domain/shared`, `application → domain`, and
-`infrastructure → application ports/domain contracts`.
+## 快速開始
 
-The domain layer must never import React, browser APIs, storage, a Service
-Worker, or the legacy repository. UI must not reimplement reading-progress or
-chapter-access policy.
+需求：Node.js（CI 使用 Node 22；部分本機 script 寫死了特定 macOS
+路徑，見「已知限制」）。
 
-Wave 0 intentionally contains no Catalog, Book Detail, Reader, routing,
-persistence, PWA, API, authentication, payment, wallet, entitlement, native
-wrapper, or deployment behavior.
+```bash
+npm ci
+npm run dev        # Vite 開發伺服器
+npm run build      # tsc -b && validate:content && vite build
+npm run preview    # 預覽 production build
+```
+
+## 常用指令（以 `package.json` scripts 為準）
+
+| 指令 | 用途 |
+| --- | --- |
+| `npm test -- --run` | Vitest 非 watch 測試（jsdom，排除 e2e 目錄） |
+| `npm run typecheck` | `tsc -b` 型別檢查 |
+| `npm run lint` | ESLint |
+| `npm run build` | 型別檢查 + 內容驗證 + Vite build |
+| `npm run validate:content` | 僅跑 catalog 內容載入測試 |
+| `npm run test:e2e` | Playwright（`playwright.config.ts`，`e2e/`，Chromium，dev server :4173） |
+| `npm run test:e2e:journeys` | Playwright journeys（`tests/e2e/`，preview :4174，多裝置專案） |
+| `npm run cap:sync` / `cap:ios` / `cap:android` | Capacitor 同步／開啟原生專案（本機路徑限制見下） |
+| `npm run verify:wrapper` | 驗證 Capacitor wrapper 產物 |
+| `npm run test:ios` / `test:android` | 原生 UI／instrumented 測試（需 Xcode／Android SDK） |
+| `npm run start:local-authoring` | 本機 authoring 服務（見 `scripts/serve-local-authoring.mjs`） |
+
+另有專用 Playwright 設定：`playwright.draft-restore.config.ts`、
+`playwright.export-feedback.config.ts`，執行前請先確認其本機路徑與
+前置條件（例如 draft-restore 設定寫死了 macOS Node 路徑與 Chrome channel）。
+
+CI（`.github/workflows/ci.yml`，push 到 `main` 與 PR 時）依序執行：
+`npm ci` → `npm run test -- --run` → `npm run lint` → `npm run build`
+→ `cap copy ios/android` → `npm run verify:wrapper`。CI 目前不跑
+Playwright e2e 與原生測試。
+
+## 目錄結構
+
+```text
+src/
+  app/             應用組裝（App.tsx）與架構／PWA 設定測試
+  features/        畫面功能：catalog、book-detail、reader、library、
+                   navigation、authoring、pwa
+  application/     use cases 與 ports（catalog、reading、library、
+                   authoring、export、pwa）
+  domain/          framework-independent contracts 與 policy：
+                   catalog、reading（reading progress）、
+                   access（chapter access）、authoring
+  infrastructure/  content、persistence、export、authoring、pwa adapters
+  shared/          共用 UI 與 accessibility
+  test/            Vitest setup
+e2e/               Playwright specs（reader journey、authoring 還原／匯出回饋）
+tests/e2e/         Playwright journeys（catalog、reader、mobile、offline、persistence、smoke）
+tests/fable-nightly/  nightly dashboard 靜態資產（治理見 docs/test-artifacts-governance.md）
+scripts/           本機 authoring、內容匯入、原生建置／簽章驗證等工具
+android/ ios/      Capacitor 原生專案
+public/            PWA 圖示等靜態資產
+docs/              功能完成度矩陣、測試產物治理
+```
+
+## 架構邊界
+
+Dependency flow 是 `app → features/application/infrastructure`，接著
+`features → application/domain/shared`、`application → domain`、
+`infrastructure → application ports/domain contracts`。
+
+Domain layer 不得 import React、browser APIs、storage、Service Worker
+或 legacy repository。UI 不得重新實作 reading-progress 或
+chapter-access policy；這類規則只放在 `src/domain/reading/` 與
+`src/domain/access/`，變更前需有對應測試覆蓋。
+
+## 測試方式
+
+1. 單元／元件：`npm test -- --run`（Vitest + Testing Library + jsdom）。
+2. 型別與 lint：`npm run typecheck`、`npm run lint`。
+3. E2E：先 `npx playwright install` 安裝瀏覽器，再跑
+   `npm run test:e2e` 或 `npm run test:e2e:journeys`
+   （journeys 使用 preview server，需先有可用的 build）。
+4. 原生：`npm run test:ios`（Xcode 模擬器）／`npm run test:android`
+   （Android SDK + 模擬器或實機），環境未備齊時不要宣稱通過。
+
+測試產物（`test-results/`、`playwright-report/` 等）的保留與清理規則見
+[測試產物治理](docs/test-artifacts-governance.md)。
+
+## 已知限制
+
+- 功能完成度未逐項驗收：請用
+  [功能完成度矩陣](docs/feature-completion-matrix.md) 記錄證據後再更新本表。
+- 部分 scripts 寫死本機環境：`cap:sync` 與
+  `playwright.draft-restore.config.ts` 指向 macOS Homebrew Node 路徑、
+  `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
+- CI 不涵蓋 Playwright e2e、iOS／Android 原生測試與簽章／發行流程；
+  這些仍需本機或專用環境驗證（待確認）。
+- repo 內已有被追蹤的測試產物（如 `test-results/.last-run.json`）與
+  `nightly-test-status.html`；`.gitignore` 規則只影響未來未追蹤檔案，
+  既有檔案的去留需專案負責人決定，見治理文件。
+- 認證、付款、entitlement 等行為是否存在／完成，未在本次文件對齊中
+  驗證，標示為待確認，不要據此對外宣稱。

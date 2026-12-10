@@ -1,4 +1,6 @@
 # Infrastructure boundary
 
-Infrastructure will implement application ports. Wave 0 intentionally defines
-no persistence, browser-storage, API, cache, or Service Worker adapter.
+Infrastructure implements application ports. Current adapters cover content
+loading, persistence, export, authoring, and PWA. Infrastructure may depend
+on application ports and domain contracts, but domain/application must not
+depend on infrastructure.
