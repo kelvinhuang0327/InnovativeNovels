@@ -12,7 +12,13 @@ export interface AuthoringProjectStoreV1 {
 }
 
 export type AuthoringProjectLoadResult =
-  | { readonly ok: true; readonly store: AuthoringProjectStoreV1 }
+  | {
+      readonly ok: true
+      readonly store: AuthoringProjectStoreV1
+      // Malformed entries quarantined in storage (preserved, not loaded),
+      // so the UI can tell the user they exist instead of hiding them.
+      readonly quarantinedProjectCount?: number
+    }
   | { readonly ok: false; readonly message: string }
 
 export type AuthoringProjectOperationResult = AuthoringProjectLoadResult
