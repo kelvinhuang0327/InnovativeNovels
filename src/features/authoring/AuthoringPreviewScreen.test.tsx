@@ -145,7 +145,7 @@ describe('AuthoringPreviewScreen', () => {
     const gatewayClient = createClient()
     render(<AuthoringPreviewScreen gatewayClient={gatewayClient} previewGenerationAvailable={false} onBack={vi.fn()} />)
     expect(screen.getByRole('button', { name: '產生草稿預覽' })).toBeDisabled()
-    expect(screen.getByText(/此版本尚未提供內建 AI 生成/)).toBeInTheDocument()
+    expect(screen.getByText(/尚未接通本機 AI backend/)).toBeInTheDocument()
     const premise = screen.getByLabelText('故事前提')
     const form = premise.closest('form')
     if (!form) throw new Error('Authoring form missing')
