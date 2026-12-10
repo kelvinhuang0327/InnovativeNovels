@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && npm run validate:content && vite build",
+    "build": "tsc -b && npm run validate:content && vite build && npm run check:bundle",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "generate:pwa-assets": "pwa-assets-generator --preset minimal-2023 public/novel-mark.svg",
     "lint": "eslint .",
     "test": "vitest",
