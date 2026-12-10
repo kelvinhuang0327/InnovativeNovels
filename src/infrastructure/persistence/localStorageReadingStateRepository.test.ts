@@ -310,4 +310,68 @@ describe('LocalStorageReadingStateRepository', () => {
       expect(repository.listSavedPositions()).toEqual([])
     })
   })
+
+  describe('partially malformed stored positions', () => {
+    function seedPartiallyMalformedState() {
+      window.localStorage.setItem(
+        READING_STATE_STORAGE_KEY,
+        JSON.stringify({
+          schemaVersion: 2,
+          positions: {
+            'book-1': {
+              bookId: 'book-1',
+              chapterId: 'chapter-2',
+              chapterProgress: 0.42,
+            },
+            'book-corrupt': { bookId: 'book-corrupt', chapterId: '' },
+            '': { bookId: '', chapterId: 'chapter-1', chapterProgress: 0.5 },
+          },
+        }),
+      )
+      return new LocalStorageReadingStateRepository(window.localStorage)
+    }
+
+    it('restores the valid position instead of discarding every book', () => {
+      const repository = seedPartiallyMalformedState()
+
+      expect(repository.load('book-1')).toEqual({
+        bookId: 'book-1',
+        chapterId: 'chapter-2',
+        paragraphIndex: 0,
+        chapterProgress: 0.42,
+      })
+      expect(repository.load('book-corrupt')).toBeUndefined()
+      expect(repository.listSavedPositions()).toEqual([
+        {
+          bookId: 'book-1',
+          chapterId: 'chapter-2',
+          paragraphIndex: 0,
+          chapterProgress: 0.42,
+        },
+      ])
+    })
+
+    it('preserves the valid position when saving another book afterwards', () => {
+      const repository = seedPartiallyMalformedState()
+
+      repository.save({
+        bookId: bookId('book-2'),
+        chapterId: chapterId('chapter-9'),
+        paragraphIndex: 0,
+        chapterProgress: 0.1,
+      })
+
+      expect(repository.load('book-1')?.chapterProgress).toBe(0.42)
+      expect(repository.load('book-2')).toEqual({
+        bookId: 'book-2',
+        chapterId: 'chapter-9',
+        paragraphIndex: 0,
+        chapterProgress: 0.1,
+      })
+      const raw = JSON.parse(
+        window.localStorage.getItem(READING_STATE_STORAGE_KEY) ?? '',
+      )
+      expect(Object.keys(raw.positions).sort()).toEqual(['book-1', 'book-2'])
+    })
+  })
 })
