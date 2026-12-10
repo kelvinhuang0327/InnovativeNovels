@@ -52,12 +52,16 @@ function parseEnvelope(serialized: string | null): ReadingStateEnvelope | undefi
 
     for (const [positionBookId, value] of Object.entries(candidate.positions)) {
       if (
+        positionBookId.trim().length === 0 ||
         !isRecord(value) ||
         value.bookId !== positionBookId ||
         typeof value.chapterId !== 'string' ||
         value.chapterId.trim().length === 0
       ) {
-        return undefined
+        // Skip only the malformed entry: one corrupted position must not
+        // discard every other book's saved progress, and the next save
+        // must not overwrite the salvageable entries.
+        continue
       }
 
       positions[positionBookId] = {
