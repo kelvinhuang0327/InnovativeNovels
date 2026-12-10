@@ -33,7 +33,15 @@ interface AuthoringStorage extends Storage {
 interface StoredProjectStore {
   readonly schemaVersion: 1
   readonly activeProjectId: string
-  readonly projects: readonly StoredProject[]
+  readonly projects: readonly unknown[]
+}
+
+interface ParsedProjectStore {
+  readonly store: AuthoringProjectStoreV1
+  // Raw entries that could not be restored. They stay in storage verbatim
+  // (never deleted) so one malformed project cannot block, or be erased
+  // by, recovery of every valid draft.
+  readonly quarantinedProjects: readonly unknown[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -52,7 +60,9 @@ function createProjectId(): string {
   return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-function parseProjectStore(serialized: string): AuthoringProjectStoreV1 | undefined {
+function parseProjectStoreDetailed(
+  serialized: string,
+): ParsedProjectStore | undefined {
   try {
     const candidate: unknown = JSON.parse(serialized)
     if (
@@ -65,63 +75,74 @@ function parseProjectStore(serialized: string): AuthoringProjectStoreV1 | undefi
       return undefined
     }
 
-    const projects = candidate.projects.map((project): StoredProject | undefined => {
+    const projects: AuthoringProjectV1[] = []
+    const quarantinedProjects: unknown[] = []
+    const ids = new Set<string>()
+
+    for (const project of candidate.projects) {
+      const name =
+        isRecord(project) && typeof project.name === 'string'
+          ? normalizeName(project.name)
+          : undefined
+      const session =
+        isRecord(project) && 'session' in project
+          ? parseAuthoringSession(JSON.stringify(project.session))
+          : undefined
       if (
         !isRecord(project) ||
         typeof project.projectId !== 'string' ||
-        !normalizeName(typeof project.name === 'string' ? project.name : '') ||
-        !('session' in project)
+        project.projectId.trim().length === 0 ||
+        ids.has(project.projectId) ||
+        !name ||
+        !session
       ) {
-        return undefined
+        // Quarantine only this entry: a malformed or duplicate project
+        // must not make every other valid draft unrecoverable.
+        quarantinedProjects.push(project)
+        continue
       }
-      return {
-        projectId: project.projectId,
-        name: normalizeName(project.name as string) as string,
-        session: project.session,
-      }
-    })
-    if (projects.some((project) => !project)) {
-      return undefined
+      ids.add(project.projectId)
+      projects.push({ projectId: project.projectId, name, session })
     }
 
-    const parsedProjects = projects as StoredProject[]
-    const ids = new Set(parsedProjects.map((project) => project.projectId))
-    if (
-      ids.size !== parsedProjects.length ||
-      parsedProjects.some((project) => project.projectId.trim().length === 0)
-    ) {
-      return undefined
-    }
-
-    const parsedWithSessions = parsedProjects.map((project) => {
-      const session = parseAuthoringSession(JSON.stringify(project.session))
-      return session ? { projectId: project.projectId, name: project.name, session } : undefined
-    })
-    if (parsedWithSessions.some((project) => !project)) {
+    if (projects.length === 0) {
       return undefined
     }
 
     return {
-      schemaVersion: 1,
-      activeProjectId: ids.has(candidate.activeProjectId)
-        ? candidate.activeProjectId
-        : parsedWithSessions[0]?.projectId ?? candidate.activeProjectId,
-      projects: parsedWithSessions as AuthoringProjectStoreV1['projects'],
+      store: {
+        schemaVersion: 1,
+        activeProjectId: ids.has(candidate.activeProjectId)
+          ? candidate.activeProjectId
+          : projects[0].projectId,
+        projects,
+      },
+      quarantinedProjects,
     }
   } catch {
     return undefined
   }
 }
 
-function serializeProjectStore(store: AuthoringProjectStoreV1): string {
+function parseProjectStore(serialized: string): AuthoringProjectStoreV1 | undefined {
+  return parseProjectStoreDetailed(serialized)?.store
+}
+
+function serializeProjectStore(
+  store: AuthoringProjectStoreV1,
+  quarantinedProjects: readonly unknown[] = [],
+): string {
   const stored: StoredProjectStore = {
     schemaVersion: 1,
     activeProjectId: store.activeProjectId,
-    projects: store.projects.map((project) => ({
-      projectId: project.projectId,
-      name: project.name,
-      session: JSON.parse(serializeAuthoringSession(project.session)) as unknown,
-    })),
+    projects: [
+      ...store.projects.map((project): StoredProject => ({
+        projectId: project.projectId,
+        name: project.name,
+        session: JSON.parse(serializeAuthoringSession(project.session)) as unknown,
+      })),
+      ...quarantinedProjects,
+    ],
   }
   return JSON.stringify(stored)
 }
@@ -182,14 +203,18 @@ export class LocalStorageAuthoringProjectRepository
     try {
       const rawStore = this.storage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
       if (rawStore !== null) {
-        const store = parseProjectStore(rawStore)
-        if (!store) {
+        const parsed = parseProjectStoreDetailed(rawStore)
+        if (!parsed) {
           return {
             ok: false,
             message: 'Authoring project library data is malformed and was not changed.',
           }
         }
-        if (serializeProjectStore(store) !== rawStore && !this.save(store)) {
+        const { store } = parsed
+        if (
+          serializeProjectStore(store, parsed.quarantinedProjects) !== rawStore &&
+          !this.save(store)
+        ) {
           return {
             ok: false,
             message: 'Authoring project library fallback could not be saved safely.',
@@ -240,7 +265,13 @@ export class LocalStorageAuthoringProjectRepository
     let previous: string | null | undefined
     try {
       previous = this.storage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
-      const serialized = serializeProjectStore(store)
+      // Carry quarantined raw entries forward so saving a recovered draft
+      // never erases a sibling project that could not be restored.
+      const quarantinedProjects =
+        previous === null
+          ? []
+          : (parseProjectStoreDetailed(previous)?.quarantinedProjects ?? [])
+      const serialized = serializeProjectStore(store, quarantinedProjects)
       if (!parseProjectStore(serialized)) {
         return false
       }

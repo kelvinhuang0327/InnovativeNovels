@@ -136,14 +136,6 @@ describe('LocalStorageAuthoringProjectRepository', () => {
 
   it.each([
     ['malformed JSON', '{broken'],
-    ['duplicate project IDs', JSON.stringify({
-      schemaVersion: 1,
-      activeProjectId: 'project-a',
-      projects: [
-        { projectId: 'project-a', name: 'A', session: JSON.parse(serializeAuthoringSession(createSession())) },
-        { projectId: 'project-a', name: 'B', session: JSON.parse(serializeAuthoringSession(createSession())) },
-      ],
-    })],
     ['malformed nested session', JSON.stringify({
       schemaVersion: 1,
       activeProjectId: 'project-a',
@@ -159,6 +151,102 @@ describe('LocalStorageAuthoringProjectRepository', () => {
       message: 'Authoring project library data is malformed and was not changed.',
     })
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
+  })
+
+  it('recovers a valid draft beside a malformed project and preserves the malformed entry through save and reload', () => {
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99, draft: { title: '不可遺失的草稿' } },
+    }
+    window.localStorage.setItem(
+      AUTHORING_PROJECTS_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        activeProjectId: 'project-broken',
+        projects: [
+          malformedProject,
+          {
+            projectId: 'project-a',
+            name: 'A',
+            session: JSON.parse(serializeAuthoringSession(createSession())),
+          },
+        ],
+      }),
+    )
+    const repository = new LocalStorageAuthoringProjectRepository(window.localStorage)
+
+    const loaded = repository.load()
+
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(loaded.store.activeProjectId).toBe('project-a')
+    expect(loaded.store.projects).toHaveLength(1)
+    expect(loaded.store.projects[0]?.session.draft?.title).toBe('潮汐檔案')
+    expect(
+      JSON.parse(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY) ?? '{}')
+        .projects,
+    ).toContainEqual(malformedProject)
+
+    const editedStore = {
+      ...loaded.store,
+      projects: loaded.store.projects.map((project) => ({
+        ...project,
+        session: {
+          ...project.session,
+          draft: project.session.draft
+            ? { ...project.session.draft, title: '潮汐檔案（修訂）' }
+            : project.session.draft,
+        },
+      })),
+    }
+    expect(repository.save(editedStore)).toBe(true)
+
+    const reloaded = new LocalStorageAuthoringProjectRepository(
+      window.localStorage,
+    ).load()
+    expect(reloaded.ok).toBe(true)
+    if (reloaded.ok) {
+      expect(reloaded.store.projects[0]?.session.draft?.title).toBe('潮汐檔案（修訂）')
+    }
+    expect(
+      JSON.parse(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY) ?? '{}')
+        .projects,
+    ).toContainEqual(malformedProject)
+  })
+
+  it('keeps the first project and quarantines a later duplicate ID instead of failing the library', () => {
+    const duplicateProject = {
+      projectId: 'project-a',
+      name: 'B',
+      session: JSON.parse(serializeAuthoringSession(createSession())),
+    }
+    window.localStorage.setItem(
+      AUTHORING_PROJECTS_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        activeProjectId: 'project-a',
+        projects: [
+          {
+            projectId: 'project-a',
+            name: 'A',
+            session: JSON.parse(serializeAuthoringSession(createSession())),
+          },
+          duplicateProject,
+        ],
+      }),
+    )
+
+    const loaded = new LocalStorageAuthoringProjectRepository(window.localStorage).load()
+
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.store.projects.map((project) => project.name)).toEqual(['A'])
+    }
+    expect(
+      JSON.parse(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY) ?? '{}')
+        .projects,
+    ).toContainEqual(duplicateProject)
   })
 
   it('creates independent projects, normalizes names, and rejects empty names', () => {
