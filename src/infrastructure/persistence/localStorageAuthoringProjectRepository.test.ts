@@ -180,6 +180,7 @@ describe('LocalStorageAuthoringProjectRepository', () => {
 
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
+    expect(loaded.quarantinedProjectCount).toBe(1)
     expect(loaded.store.activeProjectId).toBe('project-a')
     expect(loaded.store.projects).toHaveLength(1)
     expect(loaded.store.projects[0]?.session.draft?.title).toBe('潮汐檔案')

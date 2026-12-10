@@ -269,6 +269,9 @@ export function AuthoringPreviewScreen({
     projectRepository?.load(),
   )
   const initialProjectStore = projectLoad?.ok ? projectLoad.store : undefined
+  const quarantinedProjectCount = projectLoad?.ok
+    ? (projectLoad.quarantinedProjectCount ?? 0)
+    : 0
   const initialProject = initialProjectStore
     ? getActiveProject(initialProjectStore)
     : undefined
@@ -1260,6 +1263,12 @@ export function AuthoringPreviewScreen({
       {projectMode && projectStore && (
         <section aria-labelledby="authoring-project-library-heading" className="agent-exchange-panel">
           <h2 id="authoring-project-library-heading">Authoring Projects</h2>
+          {quarantinedProjectCount > 0 && (
+            <p className="authoring-error" role="alert">
+              有 {quarantinedProjectCount}{' '}
+              個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
+            </p>
+          )}
           <label className="authoring-field" htmlFor="authoring-current-project">
             Current Project
             <select

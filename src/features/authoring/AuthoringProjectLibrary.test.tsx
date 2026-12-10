@@ -209,6 +209,7 @@ describe('Authoring project library UI', () => {
 
     expect(screen.getByText('A Draft')).toBeInTheDocument()
     expect(screen.getByDisplayValue('A canon')).toBeInTheDocument()
+    expect(screen.queryByText(/損壞的草稿專案/)).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Current Project'), {
       target: { value: 'project-b' },
@@ -483,5 +484,41 @@ describe('Authoring project library UI', () => {
     const loaded = repository.load()
     expect(loaded.ok).toBe(true)
     if (loaded.ok) expect(loaded.store.projects).toHaveLength(2)
+  })
+
+  it('shows quarantined malformed drafts in the project library without deleting them', () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99, draft: { title: '不可遺失的草稿' } },
+    }
+    const raw = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: unknown[] }
+    raw.projects.push(malformedProject)
+    window.localStorage.setItem(
+      'innovative-novels:authoring-projects:v1',
+      JSON.stringify(raw),
+    )
+
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        projectRepository={repository}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '有 1 個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。',
+    )
+    expect(screen.getByRole('option', { name: '潮汐檔案續寫' })).toBeInTheDocument()
+    expect(
+      JSON.parse(
+        window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+      ).projects,
+    ).toContainEqual(malformedProject)
   })
 })

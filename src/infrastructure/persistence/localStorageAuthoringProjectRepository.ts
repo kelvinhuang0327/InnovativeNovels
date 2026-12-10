@@ -220,7 +220,11 @@ export class LocalStorageAuthoringProjectRepository
             message: 'Authoring project library fallback could not be saved safely.',
           }
         }
-        return { ok: true, store }
+        return {
+          ok: true,
+          store,
+          quarantinedProjectCount: parsed.quarantinedProjects.length,
+        }
       }
 
       const legacySession = parseAuthoringSession(
