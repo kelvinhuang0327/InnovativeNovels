@@ -361,6 +361,12 @@ export function AuthoringPreviewScreen({
   const [isPortableProjectBusy, setIsPortableProjectBusy] = useState(false)
   const projectFileImportInFlight = useRef(false)
   const projectFileImportRequest = useRef(0)
+  // Synchronous mirror of isSubmitting (same pattern as the in-flight
+  // refs above): a quarantined-backup selection/confirm in the same
+  // batch as submitting must see generation as in flight, not the
+  // stale state, or the generated result would land on the recovered
+  // project after confirm switches to it.
+  const isSubmittingRef = useRef(false)
   const [draftFilePreview, setDraftFilePreview] = useState<Draft>()
   const draftFilePreviewRef = useRef<Draft | undefined>(undefined)
   const clearDraftFilePreview = () => {
@@ -712,11 +718,16 @@ export function AuthoringPreviewScreen({
     const files = Array.from(input.files ?? [])
     input.value = ''
     if (!projectRepository || !projectStore || !portableProjectFilePort) return
-    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
     if (files.length === 0) return
     const projectId = projectStore.activeProjectId
     const fail = (message: string) =>
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
+    // Blocked selections must say so instead of silently dropping the
+    // chosen file; guard on synchronous refs, not busy/submitting state.
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
+      fail('目前有其他檔案處理或草稿產生進行中；未讀取所選備份，原有專案未變更，未刪除任何資料，請稍後再選擇。')
+      return
+    }
     // A pending preview (kept after a confirm failure for retry) must be
     // confirmed or cancelled first; selecting another backup must not
     // silently discard its retained backup text. Guard on the synchronous
@@ -781,12 +792,18 @@ export function AuthoringPreviewScreen({
 
   const handleConfirmQuarantinedImport = () => {
     if (!projectRepository || !projectStore || !pendingQuarantinedImport) return
-    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
     const projectId = projectStore.activeProjectId
     const fail = (message: string) =>
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
     const pending = pendingQuarantinedImport
     if (pendingQuarantinedImportRef.current !== pending) return
+    // Synchronous refs, not stale busy/submitting state; a blocked
+    // confirm keeps the preview and says so instead of silently
+    // doing nothing.
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
+      fail('目前有其他檔案處理或草稿產生進行中，未再匯入；預覽已保留，可稍後重試確認或取消。原有專案未變更，未刪除任何資料。')
+      return
+    }
     // Consume the preview synchronously so a stale second confirm cannot
     // import the same backup twice; restored below on any failure.
     pendingQuarantinedImportRef.current = undefined
@@ -1076,9 +1093,10 @@ export function AuthoringPreviewScreen({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!previewGenerationAvailable) {
+    if (!previewGenerationAvailable || isSubmittingRef.current) {
       return
     }
+    isSubmittingRef.current = true
     setIsSubmitting(true)
     setErrorMessage(undefined)
     setImportErrors([])
@@ -1105,6 +1123,7 @@ export function AuthoringPreviewScreen({
     } catch {
       setErrorMessage('創作預覽暫時無法處理。')
     } finally {
+      isSubmittingRef.current = false
       setIsSubmitting(false)
     }
   }
