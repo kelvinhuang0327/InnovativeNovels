@@ -852,4 +852,81 @@ describe('Authoring project library UI', () => {
     expect(loaded.ok).toBe(true)
     if (loaded.ok) expect(loaded.store.projects).toHaveLength(2)
   })
+
+  it('keeps the quarantined re-import preview and its errors visible when switching projects while the backup is being read', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [{ projectId: 'x', name: '待確認草稿', session: {} }],
+    })
+    type ReadResult = Awaited<ReturnType<PortableProjectFilePort['read']>>
+    const resolvers: Array<(result: ReadResult) => void> = []
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(
+        () =>
+          new Promise<ReadResult>((resolve) => {
+            resolvers.push(resolve)
+          }),
+      ),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+
+    // A read error that lands after a project switch must still be
+    // visible, not silently dropped with the stale request.
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(resolvers).toHaveLength(1)
+    fireEvent.change(screen.getByLabelText('Current Project'), {
+      target: { value: 'project-b' },
+    })
+    resolvers[0]?.({
+      ok: false,
+      code: 'UNREADABLE_FILE',
+      message: '備份檔案讀取失敗測試訊息。',
+    })
+    expect(
+      await screen.findByText('備份檔案讀取失敗測試訊息。'),
+    ).toBeInTheDocument()
+
+    // Likewise, a preview that finishes reading after a switch is
+    // retained for explicit confirm/cancel; nothing is written yet.
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'other.json')] },
+    })
+    expect(resolvers).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('Current Project'), {
+      target: { value: 'project-a' },
+    })
+    resolvers[1]?.({ ok: true, text: backup })
+    expect(
+      await screen.findByText(/預覽：other\.json 共 1 個隔離草稿/),
+    ).toBeInTheDocument()
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.store.projects.map((project) => project.name)).toEqual([
+        '潮汐檔案續寫',
+        '新故事測試',
+      ])
+      expect(loaded.quarantinedProjectCount ?? 0).toBe(0)
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '取消再匯入' }))
+    expect(
+      await screen.findByText(
+        '已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。',
+      ),
+    ).toBeInTheDocument()
+  })
 })
