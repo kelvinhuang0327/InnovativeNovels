@@ -929,4 +929,45 @@ describe('Authoring project library UI', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('keeps already-shown quarantined feedback visible when switching projects afterwards', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({
+        ok: true as const,
+        text: '{"schemaVersion":1,"kind":"other","projects":[{}]}',
+      })),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '無法再匯入隔離草稿備份，原有專案未變更。',
+    )
+
+    // The alert is library-scoped, not tied to the active project:
+    // switching afterwards must not silently drop it.
+    fireEvent.change(screen.getByLabelText('Current Project'), {
+      target: { value: 'project-b' },
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '無法再匯入隔離草稿備份，原有專案未變更。',
+    )
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.store.activeProjectId).toBe('project-b')
+      expect(loaded.store.projects).toHaveLength(2)
+    }
+  })
 })

@@ -516,7 +516,13 @@ export function AuthoringPreviewScreen({
     setContinuationChapterCount(DEFAULT_CONTINUATION_CHAPTER_COUNT)
     setClipboardStatus(undefined)
     setClipboardTarget(undefined)
-    setFileExportFeedback(undefined)
+    // Quarantined-draft feedback is library-scoped (see
+    // visibleFileExportFeedback): restoring another project's session
+    // must not silently drop an already-shown quarantined alert/status,
+    // while draft/project feedback belongs to the previous session.
+    setFileExportFeedback((previous) =>
+      previous?.target === 'quarantined' ? previous : undefined,
+    )
   }
 
   const handleProjectSwitch = (nextProjectId: string) => {
