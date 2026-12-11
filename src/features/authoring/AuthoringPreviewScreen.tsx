@@ -374,7 +374,10 @@ export function AuthoringPreviewScreen({
   const [pendingQuarantinedImport, setPendingQuarantinedImport] =
     useState<PendingQuarantinedImport>()
   const fileExportFeedbackRef = useRef<HTMLParagraphElement>(null)
+  // Quarantined-draft feedback is library-scoped, not tied to whichever
+  // project happens to be active, so it stays visible across switches.
   const visibleFileExportFeedback =
+    fileExportFeedback?.target === 'quarantined' ||
     fileExportFeedback?.projectId === projectStore?.activeProjectId
       ? fileExportFeedback
       : undefined
@@ -721,12 +724,14 @@ export function AuthoringPreviewScreen({
     const fileName = files[0].name
 
     projectFileImportInFlight.current = true
-    const request = projectFileImportRequest.current
     setIsPortableProjectBusy(true)
     setFileExportFeedback(undefined)
     try {
+      // No shared request invalidation here: unlike a portable-project
+      // import, this only builds a preview (confirm reloads the store),
+      // so switching projects while the backup is being read must not
+      // silently drop the preview or its error.
       const read = await portableProjectFilePort.read(files[0])
-      if (request !== projectFileImportRequest.current) return
       if (!read.ok) {
         fail(read.message)
         return
@@ -740,9 +745,7 @@ export function AuthoringPreviewScreen({
       // is untouched until the user confirms.
       setPendingQuarantinedImport({ fileName, text: read.text, entries: preview.entries })
     } catch {
-      if (request === projectFileImportRequest.current) {
-        fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
-      }
+      fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
     } finally {
       projectFileImportInFlight.current = false
       setIsPortableProjectBusy(false)
