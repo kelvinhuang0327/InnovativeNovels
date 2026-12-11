@@ -584,4 +584,109 @@ describe('Authoring project library UI', () => {
     ).toContainEqual(malformedProject)
     expect(screen.getByRole('option', { name: '潮汐檔案續寫' })).toBeInTheDocument()
   })
+
+  it('re-imports a quarantined backup from the UI: recovered draft joins the library, malformed stays quarantined', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99, draft: { title: '不可遺失的草稿' } },
+    }
+    const raw = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: Record<string, unknown>[] }
+    // A valid entry quarantined only for its duplicate ID is recoverable.
+    raw.projects.push({ ...raw.projects[1], name: '回復的草稿' }, malformedProject)
+    window.localStorage.setItem(
+      'innovative-novels:authoring-projects:v1',
+      JSON.stringify(raw),
+    )
+    const backup = repository.exportQuarantinedProjects()
+    expect(backup).toBeDefined()
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({ ok: true as const, text: backup ?? '' })),
+    }
+
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('有 2 個損壞的草稿專案')
+
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: {
+        files: [new File(['backup'], 'innovative-novels-quarantined-drafts.json')],
+      },
+    })
+
+    expect(
+      await screen.findByText(
+        '已再匯入 1 個隔離草稿並加入專案庫；另有 1 個仍損壞，已保留隔離，未被刪除。',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Current Project')).toHaveValue('unused-id'),
+    )
+    expect(screen.getByRole('option', { name: '回復的草稿' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '潮汐檔案續寫' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('有 1 個損壞的草稿專案')
+    const stored = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: unknown[] }
+    expect(stored.projects).toContainEqual(malformedProject)
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.store.projects.map((project) => project.name)).toEqual([
+        '潮汐檔案續寫',
+        '新故事測試',
+        '回復的草稿',
+      ])
+      expect(loaded.quarantinedProjectCount).toBe(1)
+    }
+  })
+
+  it('rejects an unrecognized quarantined backup from the UI without changing projects', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({
+        ok: true as const,
+        text: '{"schemaVersion":1,"kind":"other","projects":[{}]}',
+      })),
+    }
+
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    // Import stays available even when nothing is currently quarantined.
+    const before = window.localStorage.getItem(
+      'innovative-novels:authoring-projects:v1',
+    )
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '無法再匯入隔離草稿備份，原有專案未變更。',
+    )
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(before)
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) expect(loaded.store.projects).toHaveLength(2)
+  })
 })
