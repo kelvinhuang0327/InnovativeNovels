@@ -127,6 +127,50 @@ describe('Draft JSON file restore', () => {
     expect(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').projects).toHaveLength(3)
   })
 
+  it('keeps the preview when confirm load fails and retries the same preview', async () => {
+    const { repository } = setup()
+    const before = await exportBAndSelectA()
+    await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
+    vi.spyOn(repository, 'load').mockReturnValueOnce({ ok: false, message: '合成載入失敗。' })
+    fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('草稿預覽已保留，可直接重試或取消')
+    expect(screen.getByRole('region', { name: '草稿 JSON 還原預覽' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(storageKey)).toBe(before)
+    fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
+    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').projects).toHaveLength(3)
+  })
+
+  it('blocks confirm in the same batch as submitting, retains the preview, and retries after generation', async () => {
+    const { repository, props } = setup()
+    const before = await exportBAndSelectA()
+    await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
+    const generations: ((result: { ok: false; status: 'provider_error'; message: string }) => void)[] = []
+    props.gatewayClient.generateDraft.mockImplementation(
+      () => new Promise((resolve) => { generations.push(resolve) }),
+    )
+    const create = vi.spyOn(repository, 'createProject')
+    const form = screen.getByRole('button', { name: '產生草稿預覽' }).closest('form')
+    expect(form).not.toBeNull()
+    // Same batch: isSubmitting state is still stale, so only the
+    // synchronous ref can block the confirm from importing mid-generation.
+    act(() => {
+      fireEvent.submit(form as HTMLFormElement)
+      fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('草稿預覽已保留，可稍後重試確認或取消')
+    expect(create).not.toHaveBeenCalled()
+    expect(screen.getByRole('region', { name: '草稿 JSON 還原預覽' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(storageKey)).toBe(before)
+    await act(async () => {
+      generations.shift()?.({ ok: false, status: 'provider_error', message: 'not used' })
+    })
+    expect(await screen.findByRole('button', { name: '產生草稿預覽' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
+    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+
   it('reports exhausted identity collisions without replacing any project', async () => {
     setup(() => 'project-a')
     const before = await exportBAndSelectA()

@@ -953,14 +953,24 @@ export function AuthoringPreviewScreen({
 
   const handleConfirmDraftFileRestore = () => {
     const draft = draftFilePreviewRef.current
-    if (!draft || !projectRepository || !projectStore || isPortableProjectBusy || isFileExporting || isSubmitting) return
-    // Consume the preview synchronously so two clicks before React renders save only once.
+    if (!draft || !projectRepository || !projectStore) return
+    // Synchronous refs, not stale busy/submitting state (same pattern as
+    // the quarantined re-import confirm): a blocked confirm keeps the
+    // preview and says so instead of silently doing nothing, and a
+    // confirm in the same batch as submitting must not import while
+    // generation is in flight.
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
+      setProjectError('目前有其他檔案處理或草稿產生進行中，未匯入；草稿預覽已保留，可稍後重試確認或取消。原有作品保留。')
+      return
+    }
+    // Consume the preview synchronously so two clicks before React renders save only once;
+    // restored below on any failure so the user can retry without re-selecting the file.
     draftFilePreviewRef.current = undefined
     try {
       const loaded = projectRepository.load()
       if (!loaded.ok) {
         draftFilePreviewRef.current = draft
-        setProjectError(loaded.message)
+        setProjectError(`${loaded.message} 草稿預覽已保留，可直接重試或取消。`)
         return
       }
       const session: AuthoringSession = {
@@ -971,7 +981,7 @@ export function AuthoringPreviewScreen({
       const created = projectRepository.createProject(loaded.store, draft.title, session, { requirePersistence: true })
       if (!created.ok) {
         draftFilePreviewRef.current = draft
-        setProjectError(`無法另存匯入專案：${created.message} 原有作品保留。`)
+        setProjectError(`無法另存匯入專案：${created.message} 原有作品保留；草稿預覽已保留，可直接重試或取消。`)
         return
       }
       const imported = getActiveProject(created.store)
@@ -981,7 +991,7 @@ export function AuthoringPreviewScreen({
       setProjectError(undefined)
     } catch {
       draftFilePreviewRef.current = draft
-      setProjectError('無法安全保存匯入專案；原有作品保留，請重試。')
+      setProjectError('無法安全保存匯入專案；原有作品保留，草稿預覽已保留，可直接重試或取消。')
     }
   }
 
