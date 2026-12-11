@@ -719,8 +719,10 @@ export function AuthoringPreviewScreen({
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
     // A pending preview (kept after a confirm failure for retry) must be
     // confirmed or cancelled first; selecting another backup must not
-    // silently discard its retained backup text.
-    if (pendingQuarantinedImport) {
+    // silently discard its retained backup text. Guard on the synchronous
+    // ref (consumed by confirm/cancel), not state, so selecting right
+    // after a cancel/confirm is not falsely blocked by stale state.
+    if (pendingQuarantinedImportRef.current) {
       fail('已有待確認的再匯入預覽；請先重試確認或取消目前預覽，再選擇其他備份檔案。原有專案未變更，未刪除任何資料。')
       return
     }

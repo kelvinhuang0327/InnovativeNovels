@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AuthoringGatewayClient } from '../../application/authoring/authoringGatewayClient'
 import type {
   AuthoringProjectStoreV1,
@@ -1024,5 +1024,67 @@ describe('Authoring project library UI', () => {
       ])
       expect(loaded.quarantinedProjectCount ?? 0).toBe(0)
     }
+  })
+
+  it('guards backup selection by the synchronous pending preview, so selecting right after cancel is not falsely blocked', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [{ projectId: 'x', name: '待確認草稿', session: {} }],
+    })
+    const read = vi.fn(async () => ({ ok: true as const, text: backup }))
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read,
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    const before = window.localStorage.getItem(
+      'innovative-novels:authoring-projects:v1',
+    )
+    const input = screen.getByLabelText('匯入隔離草稿備份檔案')
+    fireEvent.change(input, {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+    expect(read).toHaveBeenCalledTimes(1)
+
+    // While the preview is truly pending, selecting another backup is
+    // blocked without reading it or replacing the retained preview.
+    fireEvent.change(input, {
+      target: { files: [new File(['backup'], 'other.json')] },
+    })
+    expect(
+      await screen.findByText(/已有待確認的再匯入預覽/),
+    ).toBeInTheDocument()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+
+    // Cancel consumes the preview synchronously; selecting another
+    // backup in the same batch (before React re-renders) must not be
+    // falsely blocked by the stale pending state or overwrite the
+    // cancel feedback with the pending-preview alert.
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '取消再匯入' }))
+      fireEvent.change(input, {
+        target: { files: [new File(['backup'], 'other.json')] },
+      })
+    })
+    expect(
+      await screen.findByText(/預覽：other\.json 共 1 個隔離草稿/),
+    ).toBeInTheDocument()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/已有待確認的再匯入預覽/)).not.toBeInTheDocument()
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(before)
   })
 })
