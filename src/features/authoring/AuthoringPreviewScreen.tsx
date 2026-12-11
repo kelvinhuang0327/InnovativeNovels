@@ -133,6 +133,53 @@ interface FileExportFeedback {
   readonly message: string
 }
 
+interface PendingQuarantinedImport {
+  readonly fileName: string
+  readonly text: string
+  readonly entryNames: readonly string[]
+}
+
+// Preview-only parse of a quarantined backup: counts entries and lists
+// names without touching storage. The repository stays the authority on
+// confirm (recoverable vs still-malformed is decided there, unchanged).
+function previewQuarantinedBackup(
+  text: string,
+): readonly string[] | undefined {
+  try {
+    const candidate: unknown = JSON.parse(text)
+    if (
+      typeof candidate !== 'object' ||
+      candidate === null ||
+      Array.isArray(candidate)
+    ) {
+      return undefined
+    }
+    const record = candidate as Record<string, unknown>
+    if (
+      record.schemaVersion !== 1 ||
+      record.kind !== 'innovative-novels-quarantined-authoring-projects' ||
+      !Array.isArray(record.projects) ||
+      record.projects.length === 0
+    ) {
+      return undefined
+    }
+    return record.projects.map((entry) => {
+      if (
+        typeof entry === 'object' &&
+        entry !== null &&
+        !Array.isArray(entry) &&
+        typeof (entry as Record<string, unknown>).name === 'string' &&
+        ((entry as Record<string, unknown>).name as string).trim()
+      ) {
+        return ((entry as Record<string, unknown>).name as string).trim()
+      }
+      return '未命名草稿'
+    })
+  } catch {
+    return undefined
+  }
+}
+
 function restoredAppendBuildResult(
   candidate: PublishedAppendCandidate,
 ): PublishedAppendCandidateBuildResult {
@@ -364,6 +411,8 @@ export function AuthoringPreviewScreen({
   const fileExportInFlight = useRef(false)
   const [isFileExporting, setIsFileExporting] = useState(false)
   const [fileExportFeedback, setFileExportFeedback] = useState<FileExportFeedback>()
+  const [pendingQuarantinedImport, setPendingQuarantinedImport] =
+    useState<PendingQuarantinedImport>()
   const fileExportFeedbackRef = useRef<HTMLParagraphElement>(null)
   const visibleFileExportFeedback =
     fileExportFeedback?.projectId === projectStore?.activeProjectId
@@ -702,6 +751,7 @@ export function AuthoringPreviewScreen({
       fail('JSON 檔案超過 15 MB，未匯入；原有專案未變更。')
       return
     }
+    const fileName = files[0].name
 
     projectFileImportInFlight.current = true
     const request = projectFileImportRequest.current
@@ -714,6 +764,43 @@ export function AuthoringPreviewScreen({
         fail(read.message)
         return
       }
+      const entryNames = previewQuarantinedBackup(read.text)
+      if (!entryNames) {
+        fail('無法再匯入隔離草稿備份，原有專案未變更。')
+        return
+      }
+      // Preview only: storage is untouched until the user confirms.
+      setPendingQuarantinedImport({ fileName, text: read.text, entryNames })
+    } catch {
+      if (request === projectFileImportRequest.current) {
+        fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
+      }
+    } finally {
+      projectFileImportInFlight.current = false
+      setIsPortableProjectBusy(false)
+    }
+  }
+
+  const handleCancelQuarantinedImport = () => {
+    if (!projectStore) return
+    setPendingQuarantinedImport(undefined)
+    setFileExportFeedback({
+      target: 'quarantined',
+      projectId: projectStore.activeProjectId,
+      role: 'status',
+      message: '已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。',
+    })
+  }
+
+  const handleConfirmQuarantinedImport = () => {
+    if (!projectRepository || !projectStore || !pendingQuarantinedImport) return
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
+    const projectId = projectStore.activeProjectId
+    const fail = (message: string) =>
+      setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
+    const pending = pendingQuarantinedImport
+    setPendingQuarantinedImport(undefined)
+    try {
       const loaded = projectRepository.load()
       if (!loaded.ok) {
         fail(loaded.message)
@@ -721,7 +808,7 @@ export function AuthoringPreviewScreen({
       }
       const imported = projectRepository.importQuarantinedProjects(
         loaded.store,
-        read.text,
+        pending.text,
       )
       if (!imported.ok) {
         fail('無法再匯入隔離草稿備份，原有專案未變更。')
@@ -758,12 +845,7 @@ export function AuthoringPreviewScreen({
             : `備份中沒有可回復的草稿；${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`,
       })
     } catch {
-      if (request === projectFileImportRequest.current) {
-        fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
-      }
-    } finally {
-      projectFileImportInFlight.current = false
-      setIsPortableProjectBusy(false)
+      fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
     }
   }
 
@@ -1410,6 +1492,30 @@ export function AuthoringPreviewScreen({
                     type="file"
                   />
                 </label>
+              )}
+              {pendingQuarantinedImport && (
+                <div aria-label="隔離草稿再匯入預覽" role="group">
+                  <p role="status">
+                    預覽：{pendingQuarantinedImport.fileName} 共{' '}
+                    {pendingQuarantinedImport.entryNames.length}{' '}
+                    個隔離草稿（{pendingQuarantinedImport.entryNames.join('、')}）。
+                    尚未寫入；確認後可回復者加入專案庫，仍損壞者保留隔離，未被刪除。
+                  </p>
+                  <button
+                    disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
+                    onClick={handleConfirmQuarantinedImport}
+                    type="button"
+                  >
+                    確認再匯入隔離草稿
+                  </button>
+                  <button
+                    disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
+                    onClick={handleCancelQuarantinedImport}
+                    type="button"
+                  >
+                    取消再匯入
+                  </button>
+                </div>
               )}
             </div>
           )}

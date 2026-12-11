@@ -619,12 +619,25 @@ describe('Authoring project library UI', () => {
     )
     expect(screen.getByRole('alert')).toHaveTextContent('有 2 個損壞的草稿專案')
 
+    const beforePreview = window.localStorage.getItem(
+      'innovative-novels:authoring-projects:v1',
+    )
     fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
       target: {
         files: [new File(['backup'], 'innovative-novels-quarantined-drafts.json')],
       },
     })
 
+    // Preview first: names/count shown, storage untouched until confirm.
+    expect(
+      await screen.findByText(/預覽：innovative-novels-quarantined-drafts\.json 共 2 個隔離草稿（回復的草稿、Broken）/),
+    ).toBeInTheDocument()
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(beforePreview)
+    expect(screen.queryByRole('option', { name: '回復的草稿' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '確認再匯入隔離草稿' }))
     expect(
       await screen.findByText(
         '已再匯入 1 個隔離草稿並加入專案庫；另有 1 個仍損壞，已保留隔離，未被刪除。',
@@ -650,6 +663,43 @@ describe('Authoring project library UI', () => {
       ])
       expect(loaded.quarantinedProjectCount).toBe(1)
     }
+  })
+
+  it('cancelling the quarantined re-import preview leaves storage unchanged', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [{ projectId: 'x', name: '待確認草稿', session: {} }],
+    })
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({ ok: true as const, text: backup })),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    const before = window.localStorage.getItem(
+      'innovative-novels:authoring-projects:v1',
+    )
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByText(/共 1 個隔離草稿（待確認草稿）/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '取消再匯入' }))
+    expect(
+      await screen.findByText('已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '確認再匯入隔離草稿' })).not.toBeInTheDocument()
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(before)
   })
 
   it('rejects an unrecognized quarantined backup from the UI without changing projects', async () => {
