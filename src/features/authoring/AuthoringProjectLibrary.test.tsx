@@ -703,6 +703,55 @@ describe('Authoring project library UI', () => {
     ).toBe(before)
   })
 
+  it('blocks selecting another quarantined backup while a re-import preview is pending', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [{ projectId: 'x', name: '待確認草稿', session: {} }],
+    })
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({ ok: true as const, text: backup })),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    const before = window.localStorage.getItem(
+      'innovative-novels:authoring-projects:v1',
+    )
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+    // The pending preview must be retried/confirmed or cancelled first;
+    // another backup cannot silently replace its retained text.
+    expect(screen.getByLabelText('匯入隔離草稿備份檔案')).toBeDisabled()
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(before)
+
+    fireEvent.click(screen.getByRole('button', { name: '取消再匯入' }))
+    expect(
+      await screen.findByText('已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('匯入隔離草稿備份檔案')).not.toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'other.json')] },
+    })
+    expect(await screen.findByText(/預覽：other\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+    expect(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
+    ).toBe(before)
+  })
+
   it('keeps the quarantined re-import preview after a confirm failure so it can be retried', async () => {
     const repository = createRepository()
     seedStore(repository)
