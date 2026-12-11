@@ -373,6 +373,49 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
   })
 
+  it('previews quarantined re-import recoverability read-only without consuming IDs', () => {
+    const validSession = JSON.parse(serializeAuthoringSession(createSession()))
+    const backup = JSON.stringify({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [
+        { projectId: 'project-a', name: ' B ', session: validSession },
+        { projectId: 'project-broken', name: 'Broken', session: { schemaVersion: 99 } },
+        { projectId: '  ', name: 'NoId', session: validSession },
+        'not-a-project',
+      ],
+    })
+    const raw = '{"sentinel":true}'
+    window.localStorage.setItem(AUTHORING_PROJECTS_STORAGE_KEY, raw)
+    let idCalls = 0
+    const repository = new LocalStorageAuthoringProjectRepository(
+      window.localStorage,
+      () => {
+        idCalls += 1
+        return 'unused-id'
+      },
+    )
+
+    expect(repository.previewQuarantinedImport(backup)).toEqual({
+      ok: true,
+      entries: [
+        { name: 'B', recoverable: true },
+        { name: 'Broken', recoverable: false },
+        { name: 'NoId', recoverable: false },
+        { name: '未命名草稿', recoverable: false },
+      ],
+    })
+    expect(repository.previewQuarantinedImport('{broken')).toEqual({
+      ok: false,
+      code: 'QUARANTINED_IMPORT_INVALID',
+      message:
+        'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+    })
+    // Read-only: storage untouched and no fresh IDs allocated.
+    expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
+    expect(idCalls).toBe(0)
+  })
+
   it('creates independent projects, normalizes names, and rejects empty names', () => {
     const ids = ['project-a', 'project-b']
     const repository = new LocalStorageAuthoringProjectRepository(

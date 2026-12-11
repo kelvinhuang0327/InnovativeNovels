@@ -3,6 +3,7 @@ import type {
   AuthoringProjectLoadResult,
   AuthoringProjectImportResult,
   AuthoringProjectRepository,
+  AuthoringQuarantinedImportPreviewResult,
   AuthoringQuarantinedImportResult,
   AuthoringProjectStoreV1,
 } from '../../application/authoring/authoringProjectRepository'
@@ -186,6 +187,66 @@ function remapProjectLocalIdentity(
   return {
     ...session,
     continuityReviewBatch: { ...batch, projectId: importedProjectId },
+  }
+}
+
+function parseQuarantinedBackup(
+  serialized: string,
+): readonly unknown[] | undefined {
+  try {
+    const candidate: unknown = JSON.parse(serialized)
+    if (
+      !isRecord(candidate) ||
+      candidate.schemaVersion !== 1 ||
+      candidate.kind !== 'innovative-novels-quarantined-authoring-projects' ||
+      !Array.isArray(candidate.projects) ||
+      candidate.projects.length === 0
+    ) {
+      return undefined
+    }
+    return candidate.projects
+  } catch {
+    return undefined
+  }
+}
+
+interface ClassifiedQuarantinedEntry {
+  readonly displayName: string
+  readonly name: string | undefined
+  readonly session: AuthoringSession | undefined
+  readonly sourceProjectId: string | undefined
+  // Same entry validation the confirmed import applies, minus fresh-ID
+  // allocation and persistence, so a preview can predict recoverability
+  // read-only without consuming IDs or touching storage.
+  readonly recoverable: boolean
+}
+
+function classifyQuarantinedEntry(entry: unknown): ClassifiedQuarantinedEntry {
+  const name =
+    isRecord(entry) && typeof entry.name === 'string'
+      ? normalizeName(entry.name)
+      : undefined
+  const session =
+    isRecord(entry) && 'session' in entry
+      ? parseAuthoringSession(JSON.stringify(entry.session))
+      : undefined
+  const sourceProjectId =
+    isRecord(entry) && typeof entry.projectId === 'string'
+      ? entry.projectId
+      : undefined
+  const batchProjectId = session?.continuityReviewBatch?.projectId
+  const recoverable = Boolean(
+    name &&
+      session &&
+      sourceProjectId?.trim() &&
+      (batchProjectId === undefined || batchProjectId === sourceProjectId),
+  )
+  return {
+    displayName: name ?? '未命名草稿',
+    name,
+    session,
+    sourceProjectId,
+    recoverable,
   }
 }
 
@@ -398,28 +459,33 @@ export class LocalStorageAuthoringProjectRepository
     }
   }
 
+  previewQuarantinedImport(
+    serialized: string,
+  ): AuthoringQuarantinedImportPreviewResult {
+    const entries = parseQuarantinedBackup(serialized)
+    if (!entries) {
+      return {
+        ok: false,
+        code: 'QUARANTINED_IMPORT_INVALID',
+        message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+      }
+    }
+    // Read-only: no storage access, no ID allocation.
+    return {
+      ok: true,
+      entries: entries.map((entry) => {
+        const classified = classifyQuarantinedEntry(entry)
+        return { name: classified.displayName, recoverable: classified.recoverable }
+      }),
+    }
+  }
+
   importQuarantinedProjects(
     store: AuthoringProjectStoreV1,
     serialized: string,
   ): AuthoringQuarantinedImportResult {
-    let entries: readonly unknown[]
-    try {
-      const candidate: unknown = JSON.parse(serialized)
-      if (
-        !isRecord(candidate) ||
-        candidate.schemaVersion !== 1 ||
-        candidate.kind !== 'innovative-novels-quarantined-authoring-projects' ||
-        !Array.isArray(candidate.projects) ||
-        candidate.projects.length === 0
-      ) {
-        return {
-          ok: false,
-          code: 'QUARANTINED_IMPORT_INVALID',
-          message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
-        }
-      }
-      entries = candidate.projects
-    } catch {
+    const entries = parseQuarantinedBackup(serialized)
+    if (!entries) {
       return {
         ok: false,
         code: 'QUARANTINED_IMPORT_INVALID',
@@ -432,18 +498,10 @@ export class LocalStorageAuthoringProjectRepository
     const recoveredEntries: unknown[] = []
     const stillQuarantined: unknown[] = []
     for (const entry of entries) {
-      const name =
-        isRecord(entry) && typeof entry.name === 'string'
-          ? normalizeName(entry.name)
-          : undefined
-      const session =
-        isRecord(entry) && 'session' in entry
-          ? parseAuthoringSession(JSON.stringify(entry.session))
-          : undefined
-      const sourceProjectId =
-        isRecord(entry) && typeof entry.projectId === 'string'
-          ? entry.projectId
-          : undefined
+      const { name, session, sourceProjectId } = classifyQuarantinedEntry(entry)
+      // Confirm path unchanged: continuity-identity mismatch is still
+      // decided by remapProjectLocalIdentity after ID allocation below;
+      // only the preview predicts it ahead of time via `recoverable`.
       if (!name || !session || !sourceProjectId?.trim()) {
         stillQuarantined.push(entry)
         continue
