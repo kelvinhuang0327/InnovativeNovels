@@ -1087,4 +1087,104 @@ describe('Authoring project library UI', () => {
       window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
     ).toBe(before)
   })
+
+  it('blocks quarantined backup selection and confirm by synchronous submitting state, retaining the preview', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const raw = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: Record<string, unknown>[] }
+    raw.projects.push({ ...raw.projects[1], name: '回復的草稿' })
+    window.localStorage.setItem(
+      'innovative-novels:authoring-projects:v1',
+      JSON.stringify(raw),
+    )
+    const backup = repository.exportQuarantinedProjects()
+    expect(backup).toBeDefined()
+    const importSpy = vi.spyOn(repository, 'importQuarantinedProjects')
+    const read = vi.fn(async () => ({ ok: true as const, text: backup ?? '' }))
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read,
+    }
+    // Controllable generation so submitting stays in flight across the
+    // stale same-batch selection / confirm below.
+    const generations: Array<
+      (result: { ok: false; status: 'provider_error'; message: string }) => void
+    > = []
+    const gatewayClient: AuthoringGatewayClient = {
+      generateDraft: vi.fn(
+        () =>
+          new Promise<{ ok: false; status: 'provider_error'; message: string }>(
+            (resolve) => generations.push(resolve),
+          ),
+      ),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={gatewayClient}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    const submitForm = () => {
+      const form = screen
+        .getByRole('button', { name: /產生草稿預覽|產生中/ })
+        .closest('form')
+      expect(form).not.toBeNull()
+      fireEvent.submit(form as HTMLFormElement)
+    }
+    const finishGeneration = async () => {
+      await act(async () => {
+        generations.shift()?.({
+          ok: false,
+          status: 'provider_error',
+          message: 'not used',
+        })
+      })
+      expect(
+        await screen.findByRole('button', { name: '產生草稿預覽' }),
+      ).toBeEnabled()
+    }
+
+    // Selecting a backup in the same batch as submitting must not be
+    // silently dropped via the stale isSubmitting state: it is blocked
+    // with feedback and the file is not read.
+    const input = screen.getByLabelText('匯入隔離草稿備份檔案')
+    act(() => {
+      submitForm()
+      fireEvent.change(input, {
+        target: { files: [new File(['backup'], 'backup.json')] },
+      })
+    })
+    expect(await screen.findByText(/未讀取所選備份/)).toBeInTheDocument()
+    expect(read).not.toHaveBeenCalled()
+    await finishGeneration()
+
+    fireEvent.change(input, {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+
+    // Confirming in the same batch as submitting must not import while
+    // generation is in flight (its result would land on the recovered
+    // project); the preview is retained for retry.
+    act(() => {
+      submitForm()
+      fireEvent.click(screen.getByRole('button', { name: '確認再匯入隔離草稿' }))
+    })
+    expect(
+      await screen.findByText(/預覽已保留，可稍後重試確認或取消/),
+    ).toBeInTheDocument()
+    expect(importSpy).not.toHaveBeenCalled()
+    expect(screen.getByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+    await finishGeneration()
+
+    fireEvent.click(screen.getByRole('button', { name: '確認再匯入隔離草稿' }))
+    expect(
+      await screen.findByText('已再匯入 1 個隔離草稿並加入專案庫。'),
+    ).toBeInTheDocument()
+    expect(importSpy).toHaveBeenCalledTimes(1)
+  })
 })
