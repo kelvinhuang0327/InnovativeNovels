@@ -269,9 +269,11 @@ export function AuthoringPreviewScreen({
     projectRepository?.load(),
   )
   const initialProjectStore = projectLoad?.ok ? projectLoad.store : undefined
-  const quarantinedProjectCount = projectLoad?.ok
-    ? (projectLoad.quarantinedProjectCount ?? 0)
-    : 0
+  // Stateful so a quarantined-backup re-import can refresh the alert
+  // (recovered entries leave quarantine; still-malformed ones remain).
+  const [quarantinedProjectCount, setQuarantinedProjectCount] = useState(
+    projectLoad?.ok ? (projectLoad.quarantinedProjectCount ?? 0) : 0,
+  )
   const initialProject = initialProjectStore
     ? getActiveProject(initialProjectStore)
     : undefined
@@ -677,6 +679,91 @@ export function AuthoringPreviewScreen({
     } finally {
       fileExportInFlight.current = false
       setIsFileExporting(false)
+    }
+  }
+
+  const handleImportQuarantinedProjects = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (!projectRepository || !projectStore || !portableProjectFilePort) return
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
+    if (files.length === 0) return
+    const projectId = projectStore.activeProjectId
+    const fail = (message: string) =>
+      setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
+    if (files.length !== 1 || !files[0]) {
+      fail('請選擇一份隔離草稿備份 JSON 檔案；原有專案未變更。')
+      return
+    }
+    if (files[0].size > MAX_PORTABLE_PROJECT_FILE_BYTES) {
+      fail('JSON 檔案超過 15 MB，未匯入；原有專案未變更。')
+      return
+    }
+
+    projectFileImportInFlight.current = true
+    const request = projectFileImportRequest.current
+    setIsPortableProjectBusy(true)
+    setFileExportFeedback(undefined)
+    try {
+      const read = await portableProjectFilePort.read(files[0])
+      if (request !== projectFileImportRequest.current) return
+      if (!read.ok) {
+        fail(read.message)
+        return
+      }
+      const loaded = projectRepository.load()
+      if (!loaded.ok) {
+        fail(loaded.message)
+        return
+      }
+      const imported = projectRepository.importQuarantinedProjects(
+        loaded.store,
+        read.text,
+      )
+      if (!imported.ok) {
+        fail('無法再匯入隔離草稿備份，原有專案未變更。')
+        return
+      }
+
+      setProjectStore(imported.store)
+      const recovered = imported.store.projects.find(
+        (project) => project.projectId === imported.importedProjectIds[0],
+      )
+      if (recovered) {
+        // Same batch as setProjectStore so autosave cannot overwrite the
+        // recovered session with the previously active project's session.
+        setProjectName(recovered.name)
+        restoreProjectSession(recovered.session)
+      }
+      const reloaded = projectRepository.load()
+      if (reloaded.ok) {
+        setQuarantinedProjectCount(reloaded.quarantinedProjectCount ?? 0)
+      }
+      setProjectError(undefined)
+      const recoveredCount = imported.importedProjectIds.length
+      setFileExportFeedback({
+        target: 'quarantined',
+        projectId: imported.store.activeProjectId,
+        role: 'status',
+        message:
+          recoveredCount > 0
+            ? `已再匯入 ${recoveredCount} 個隔離草稿並加入專案庫${
+                imported.stillQuarantinedCount > 0
+                  ? `；另有 ${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`
+                  : '。'
+              }`
+            : `備份中沒有可回復的草稿；${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`,
+      })
+    } catch {
+      if (request === projectFileImportRequest.current) {
+        fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
+      }
+    } finally {
+      projectFileImportInFlight.current = false
+      setIsPortableProjectBusy(false)
     }
   }
 
@@ -1292,13 +1379,15 @@ export function AuthoringPreviewScreen({
         <section aria-labelledby="authoring-project-library-heading" className="agent-exchange-panel">
           <h2 id="authoring-project-library-heading">Authoring Projects</h2>
           {quarantinedProjectCount > 0 && (
-            <>
-              <p className="authoring-error" role="alert">
-                有 {quarantinedProjectCount}{' '}
-                個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
-              </p>
-              <div aria-label="隔離草稿匯出" className="authoring-file-export" role="group">
-                {visibleFileExportFeedback?.target === 'quarantined' && exportFeedback}
+            <p className="authoring-error" role="alert">
+              有 {quarantinedProjectCount}{' '}
+              個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
+            </p>
+          )}
+          {(quarantinedProjectCount > 0 || portableProjectFilePort) && (
+            <div aria-label="隔離草稿備份" className="authoring-file-export" role="group">
+              {visibleFileExportFeedback?.target === 'quarantined' && exportFeedback}
+              {quarantinedProjectCount > 0 && (
                 <button
                   aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
                   disabled={isPortableProjectBusy || isFileExporting}
@@ -1307,8 +1396,22 @@ export function AuthoringPreviewScreen({
                 >
                   匯出隔離草稿備份 JSON
                 </button>
-              </div>
-            </>
+              )}
+              {portableProjectFilePort && (
+                <label className="button-secondary" htmlFor="quarantined-project-file">
+                  匯入隔離草稿備份 JSON
+                  <input
+                    accept=".json,application/json"
+                    aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
+                    aria-label="匯入隔離草稿備份檔案"
+                    disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
+                    id="quarantined-project-file"
+                    onChange={(event) => void handleImportQuarantinedProjects(event)}
+                    type="file"
+                  />
+                </label>
+              )}
+            </div>
           )}
           <label className="authoring-field" htmlFor="authoring-current-project">
             Current Project
