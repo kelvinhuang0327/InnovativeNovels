@@ -970,4 +970,59 @@ describe('Authoring project library UI', () => {
       expect(loaded.store.projects).toHaveLength(2)
     }
   })
+
+  it('imports a quarantined backup only once on a double confirm, and a stale cancel cannot overwrite the success feedback', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const raw = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: Record<string, unknown>[] }
+    raw.projects.push({ ...raw.projects[1], name: '回復的草稿' })
+    window.localStorage.setItem(
+      'innovative-novels:authoring-projects:v1',
+      JSON.stringify(raw),
+    )
+    const backup = repository.exportQuarantinedProjects()
+    expect(backup).toBeDefined()
+    const importSpy = vi.spyOn(repository, 'importQuarantinedProjects')
+    const portableProjectFilePort: PortableProjectFilePort = {
+      download: vi.fn(),
+      read: vi.fn(async () => ({ ok: true as const, text: backup ?? '' })),
+    }
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        portableProjectFilePort={portableProjectFilePort}
+        projectRepository={repository}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
+      target: { files: [new File(['backup'], 'backup.json')] },
+    })
+    expect(await screen.findByText(/預覽：backup\.json 共 1 個隔離草稿/)).toBeInTheDocument()
+
+    const confirmButton = screen.getByRole('button', { name: '確認再匯入隔離草稿' })
+    const cancelButton = screen.getByRole('button', { name: '取消再匯入' })
+    fireEvent.click(confirmButton)
+    // Stale second confirm / cancel after success must be no-ops: the
+    // preview is consumed synchronously, not only via state.
+    fireEvent.click(confirmButton)
+    fireEvent.click(cancelButton)
+
+    expect(
+      await screen.findByText('已再匯入 1 個隔離草稿並加入專案庫。'),
+    ).toBeInTheDocument()
+    expect(importSpy).toHaveBeenCalledTimes(1)
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (loaded.ok) {
+      expect(loaded.store.projects.map((project) => project.name)).toEqual([
+        '潮汐檔案續寫',
+        '新故事測試',
+        '回復的草稿',
+      ])
+      expect(loaded.quarantinedProjectCount ?? 0).toBe(0)
+    }
+  })
 })

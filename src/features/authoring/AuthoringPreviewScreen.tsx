@@ -373,6 +373,11 @@ export function AuthoringPreviewScreen({
   const [fileExportFeedback, setFileExportFeedback] = useState<FileExportFeedback>()
   const [pendingQuarantinedImport, setPendingQuarantinedImport] =
     useState<PendingQuarantinedImport>()
+  // Synchronous mirror of the pending preview, consumed on confirm/cancel
+  // (same pattern as draftFilePreviewRef) so a stale double-click cannot
+  // import the same backup twice or overwrite the success feedback.
+  const pendingQuarantinedImportRef =
+    useRef<PendingQuarantinedImport | undefined>(undefined)
   const fileExportFeedbackRef = useRef<HTMLParagraphElement>(null)
   // Quarantined-draft feedback is library-scoped, not tied to whichever
   // project happens to be active, so it stays visible across switches.
@@ -749,7 +754,9 @@ export function AuthoringPreviewScreen({
       }
       // Preview only (with per-entry recoverability prediction): storage
       // is untouched until the user confirms.
-      setPendingQuarantinedImport({ fileName, text: read.text, entries: preview.entries })
+      const pendingImport = { fileName, text: read.text, entries: preview.entries }
+      pendingQuarantinedImportRef.current = pendingImport
+      setPendingQuarantinedImport(pendingImport)
     } catch {
       fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
     } finally {
@@ -759,7 +766,8 @@ export function AuthoringPreviewScreen({
   }
 
   const handleCancelQuarantinedImport = () => {
-    if (!projectStore) return
+    if (!projectStore || !pendingQuarantinedImportRef.current) return
+    pendingQuarantinedImportRef.current = undefined
     setPendingQuarantinedImport(undefined)
     setFileExportFeedback({
       target: 'quarantined',
@@ -776,12 +784,17 @@ export function AuthoringPreviewScreen({
     const fail = (message: string) =>
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
     const pending = pendingQuarantinedImport
+    if (pendingQuarantinedImportRef.current !== pending) return
+    // Consume the preview synchronously so a stale second confirm cannot
+    // import the same backup twice; restored below on any failure.
+    pendingQuarantinedImportRef.current = undefined
     // Keep the preview (and its backup text) until the import actually
     // succeeds: on failure the user can retry or cancel without having
     // to re-select the file, and no data is lost either way.
     try {
       const loaded = projectRepository.load()
       if (!loaded.ok) {
+        pendingQuarantinedImportRef.current = pending
         fail(`${loaded.message} 預覽已保留，可直接重試或取消。`)
         return
       }
@@ -790,6 +803,7 @@ export function AuthoringPreviewScreen({
         pending.text,
       )
       if (!imported.ok) {
+        pendingQuarantinedImportRef.current = pending
         fail('無法再匯入隔離草稿備份，原有專案未變更；預覽已保留，可直接重試或取消。')
         return
       }
@@ -825,6 +839,7 @@ export function AuthoringPreviewScreen({
             : `備份中沒有可回復的草稿；${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`,
       })
     } catch {
+      pendingQuarantinedImportRef.current = pending
       fail('無法安全再匯入隔離草稿備份；原有專案未變更，預覽已保留，可直接重試或取消。')
     }
   }
