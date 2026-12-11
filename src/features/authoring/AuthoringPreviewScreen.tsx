@@ -760,11 +760,13 @@ export function AuthoringPreviewScreen({
     const fail = (message: string) =>
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
     const pending = pendingQuarantinedImport
-    setPendingQuarantinedImport(undefined)
+    // Keep the preview (and its backup text) until the import actually
+    // succeeds: on failure the user can retry or cancel without having
+    // to re-select the file, and no data is lost either way.
     try {
       const loaded = projectRepository.load()
       if (!loaded.ok) {
-        fail(loaded.message)
+        fail(`${loaded.message} 預覽已保留，可直接重試或取消。`)
         return
       }
       const imported = projectRepository.importQuarantinedProjects(
@@ -772,10 +774,11 @@ export function AuthoringPreviewScreen({
         pending.text,
       )
       if (!imported.ok) {
-        fail('無法再匯入隔離草稿備份，原有專案未變更。')
+        fail('無法再匯入隔離草稿備份，原有專案未變更；預覽已保留，可直接重試或取消。')
         return
       }
 
+      setPendingQuarantinedImport(undefined)
       setProjectStore(imported.store)
       const recovered = imported.store.projects.find(
         (project) => project.projectId === imported.importedProjectIds[0],
@@ -806,7 +809,7 @@ export function AuthoringPreviewScreen({
             : `備份中沒有可回復的草稿；${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`,
       })
     } catch {
-      fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
+      fail('無法安全再匯入隔離草稿備份；原有專案未變更，預覽已保留，可直接重試或取消。')
     }
   }
 
