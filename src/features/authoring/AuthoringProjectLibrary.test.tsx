@@ -520,5 +520,68 @@ describe('Authoring project library UI', () => {
         window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
       ).projects,
     ).toContainEqual(malformedProject)
+    expect(
+      screen.getByRole('button', { name: '匯出隔離草稿備份 JSON' }),
+    ).toBeInTheDocument()
+  })
+
+  it('exports quarantined drafts as a raw JSON backup and keeps the originals', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99, draft: { title: '不可遺失的草稿' } },
+    }
+    const raw = JSON.parse(
+      window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+    ) as { projects: unknown[] }
+    raw.projects.push(malformedProject)
+    window.localStorage.setItem(
+      'innovative-novels:authoring-projects:v1',
+      JSON.stringify(raw),
+    )
+    const exporter = {
+      exportFile: vi.fn(
+        async (input: { filename: string; content: string; mimeType: string }) => {
+          void input
+          return {
+            status: 'saved' as const,
+            filename: 'innovative-novels-quarantined-drafts.json',
+          }
+        },
+      ),
+    }
+
+    render(
+      <AuthoringPreviewScreen
+        gatewayClient={createGatewayClient()}
+        onBack={vi.fn()}
+        projectRepository={repository}
+        textFileExportPort={exporter}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '匯出隔離草稿備份 JSON' }))
+
+    await waitFor(() => expect(exporter.exportFile).toHaveBeenCalledTimes(1))
+    const exported = exporter.exportFile.mock.calls[0]?.[0]
+    expect(exported).toBeDefined()
+    if (!exported) return
+    expect(exported.filename).toBe('innovative-novels-quarantined-drafts.json')
+    expect(exported.mimeType).toBe('application/json')
+    expect(JSON.parse(exported.content)).toEqual({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [malformedProject],
+    })
+    expect(
+      await screen.findByText(/已儲存 innovative-novels-quarantined-drafts\.json/),
+    ).toBeInTheDocument()
+    expect(
+      JSON.parse(
+        window.localStorage.getItem('innovative-novels:authoring-projects:v1') ?? '{}',
+      ).projects,
+    ).toContainEqual(malformedProject)
+    expect(screen.getByRole('option', { name: '潮汐檔案續寫' })).toBeInTheDocument()
   })
 })

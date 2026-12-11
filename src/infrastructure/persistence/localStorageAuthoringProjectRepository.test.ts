@@ -250,6 +250,52 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     ).toContainEqual(duplicateProject)
   })
 
+  it('exports only quarantined entries verbatim without changing storage', () => {
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99, draft: { title: '不可遺失的草稿' } },
+    }
+    const raw = JSON.stringify({
+      schemaVersion: 1,
+      activeProjectId: 'project-a',
+      projects: [
+        {
+          projectId: 'project-a',
+          name: 'A',
+          session: JSON.parse(serializeAuthoringSession(createSession())),
+        },
+        malformedProject,
+        'not-a-project',
+      ],
+    })
+    window.localStorage.setItem(AUTHORING_PROJECTS_STORAGE_KEY, raw)
+    const repository = new LocalStorageAuthoringProjectRepository(window.localStorage)
+
+    const exported = repository.exportQuarantinedProjects()
+
+    expect(exported).toBeDefined()
+    expect(JSON.parse(exported ?? '{}')).toEqual({
+      schemaVersion: 1,
+      kind: 'innovative-novels-quarantined-authoring-projects',
+      projects: [malformedProject, 'not-a-project'],
+    })
+    expect(exported).not.toContain('潮汐檔案')
+    expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
+  })
+
+  it('returns undefined when there is nothing quarantined to export', () => {
+    const repository = new LocalStorageAuthoringProjectRepository(window.localStorage)
+    expect(repository.exportQuarantinedProjects()).toBeUndefined()
+
+    expect(repository.load().ok).toBe(true)
+    expect(repository.exportQuarantinedProjects()).toBeUndefined()
+
+    window.localStorage.setItem(AUTHORING_PROJECTS_STORAGE_KEY, '{broken')
+    expect(repository.exportQuarantinedProjects()).toBeUndefined()
+    expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe('{broken')
+  })
+
   it('creates independent projects, normalizes names, and rejects empty names', () => {
     const ids = ['project-a', 'project-b']
     const repository = new LocalStorageAuthoringProjectRepository(

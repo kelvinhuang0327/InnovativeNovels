@@ -127,7 +127,7 @@ type ClipboardStatus = 'copying' | 'copied' | 'failed'
 type ClipboardTarget = 'prompt' | 'continuation-prompt' | 'draft' | 'append-candidate'
 
 interface FileExportFeedback {
-  readonly target: 'draft' | 'project'
+  readonly target: 'draft' | 'project' | 'quarantined'
   readonly projectId?: string
   readonly role: 'status' | 'alert'
   readonly message: string
@@ -646,6 +646,34 @@ export function AuthoringPreviewScreen({
       setFileExportFeedback({ target: 'draft', projectId, role: 'status', message: describeFileExport(outcome) })
     } catch {
       setFileExportFeedback({ target: 'draft', projectId, role: 'alert', message: FILE_EXPORT_ERROR })
+    } finally {
+      fileExportInFlight.current = false
+      setIsFileExporting(false)
+    }
+  }
+
+  const handleExportQuarantinedProjects = async () => {
+    if (!projectRepository || !projectStore || fileExportInFlight.current || isPortableProjectBusy) return
+    const projectId = projectStore.activeProjectId
+    const serialized = projectRepository.exportQuarantinedProjects()
+    if (!serialized) {
+      setFileExportFeedback({
+        target: 'quarantined', projectId, role: 'alert',
+        message: '目前沒有可匯出的隔離草稿；本機資料未被刪除。',
+      })
+      return
+    }
+    fileExportInFlight.current = true
+    setIsFileExporting(true)
+    setFileExportFeedback(undefined)
+    try {
+      const outcome = await textFileExportPort.exportFile({
+        filename: 'innovative-novels-quarantined-drafts.json',
+        content: serialized, mimeType: 'application/json',
+      })
+      setFileExportFeedback({ target: 'quarantined', projectId, role: 'status', message: describeFileExport(outcome) })
+    } catch {
+      setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message: FILE_EXPORT_ERROR })
     } finally {
       fileExportInFlight.current = false
       setIsFileExporting(false)
@@ -1264,10 +1292,23 @@ export function AuthoringPreviewScreen({
         <section aria-labelledby="authoring-project-library-heading" className="agent-exchange-panel">
           <h2 id="authoring-project-library-heading">Authoring Projects</h2>
           {quarantinedProjectCount > 0 && (
-            <p className="authoring-error" role="alert">
-              有 {quarantinedProjectCount}{' '}
-              個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
-            </p>
+            <>
+              <p className="authoring-error" role="alert">
+                有 {quarantinedProjectCount}{' '}
+                個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
+              </p>
+              <div aria-label="隔離草稿匯出" className="authoring-file-export" role="group">
+                {visibleFileExportFeedback?.target === 'quarantined' && exportFeedback}
+                <button
+                  aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
+                  disabled={isPortableProjectBusy || isFileExporting}
+                  onClick={() => void handleExportQuarantinedProjects()}
+                  type="button"
+                >
+                  匯出隔離草稿備份 JSON
+                </button>
+              </div>
+            </>
           )}
           <label className="authoring-field" htmlFor="authoring-current-project">
             Current Project
