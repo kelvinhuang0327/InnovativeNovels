@@ -45,6 +45,10 @@ export interface AuthoringProjectRepository {
     options?: { readonly requirePersistence: boolean },
   ): AuthoringProjectOperationResult
   exportPortableProject(project: AuthoringProjectV1): string
+  // Raw JSON backup of quarantined (malformed, preserved) entries only,
+  // so they can be inspected/recovered outside the app. Undefined when
+  // there is nothing quarantined. Never deletes or rewrites storage.
+  exportQuarantinedProjects(): string | undefined
   importPortableProject(
     store: AuthoringProjectStoreV1,
     serialized: string,

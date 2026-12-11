@@ -343,6 +343,30 @@ export class LocalStorageAuthoringProjectRepository
     return serializePortableAuthoringProject(project)
   }
 
+  exportQuarantinedProjects(): string | undefined {
+    try {
+      const rawStore = this.storage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
+      if (rawStore === null) return undefined
+      const parsed = parseProjectStoreDetailed(rawStore)
+      if (!parsed || parsed.quarantinedProjects.length === 0) {
+        return undefined
+      }
+      // Verbatim raw entries only: valid projects are not included, and
+      // storage is left untouched so export can never lose the originals.
+      return JSON.stringify(
+        {
+          schemaVersion: 1,
+          kind: 'innovative-novels-quarantined-authoring-projects',
+          projects: parsed.quarantinedProjects,
+        },
+        null,
+        2,
+      )
+    } catch {
+      return undefined
+    }
+  }
+
   importPortableProject(
     store: AuthoringProjectStoreV1,
     serialized: string,
