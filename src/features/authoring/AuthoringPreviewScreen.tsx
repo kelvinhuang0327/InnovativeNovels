@@ -703,6 +703,13 @@ export function AuthoringPreviewScreen({
     const projectId = projectStore.activeProjectId
     const fail = (message: string) =>
       setFileExportFeedback({ target: 'quarantined', projectId, role: 'alert', message })
+    // A pending preview (kept after a confirm failure for retry) must be
+    // confirmed or cancelled first; selecting another backup must not
+    // silently discard its retained backup text.
+    if (pendingQuarantinedImport) {
+      fail('已有待確認的再匯入預覽；請先重試確認或取消目前預覽，再選擇其他備份檔案。原有專案未變更，未刪除任何資料。')
+      return
+    }
     if (files.length !== 1 || !files[0]) {
       fail('請選擇一份隔離草稿備份 JSON 檔案；原有專案未變更。')
       return
@@ -1450,7 +1457,7 @@ export function AuthoringPreviewScreen({
                     accept=".json,application/json"
                     aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
                     aria-label="匯入隔離草稿備份檔案"
-                    disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
+                    disabled={isPortableProjectBusy || isFileExporting || isSubmitting || pendingQuarantinedImport !== undefined}
                     id="quarantined-project-file"
                     onChange={(event) => void handleImportQuarantinedProjects(event)}
                     type="file"
