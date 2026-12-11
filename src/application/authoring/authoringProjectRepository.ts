@@ -35,6 +35,22 @@ export type AuthoringProjectImportResult =
       readonly message: string
     }
 
+export type AuthoringQuarantinedImportResult =
+  | {
+      readonly ok: true
+      readonly store: AuthoringProjectStoreV1
+      // Entries that validate again (e.g. repaired outside the app, or a
+      // duplicate ID) are recovered under fresh local identities.
+      readonly importedProjectIds: readonly string[]
+      // Entries that are still malformed stay quarantined, never dropped.
+      readonly stillQuarantinedCount: number
+    }
+  | {
+      readonly ok: false
+      readonly code: string
+      readonly message: string
+    }
+
 export interface AuthoringProjectRepository {
   load(): AuthoringProjectLoadResult
   save(store: AuthoringProjectStoreV1): boolean
@@ -49,6 +65,13 @@ export interface AuthoringProjectRepository {
   // so they can be inspected/recovered outside the app. Undefined when
   // there is nothing quarantined. Never deletes or rewrites storage.
   exportQuarantinedProjects(): string | undefined
+  // Re-import a quarantined-projects backup produced by
+  // exportQuarantinedProjects(). Recoverable entries join the library
+  // under fresh IDs; still-malformed entries return to quarantine.
+  importQuarantinedProjects(
+    store: AuthoringProjectStoreV1,
+    serialized: string,
+  ): AuthoringQuarantinedImportResult
   importPortableProject(
     store: AuthoringProjectStoreV1,
     serialized: string,

@@ -296,6 +296,83 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe('{broken')
   })
 
+  it('re-imports a quarantined backup: recoverable entries get fresh IDs, malformed stay quarantined', () => {
+    const duplicateProject = {
+      projectId: 'project-a',
+      name: 'B',
+      session: JSON.parse(serializeAuthoringSession(createSession())),
+    }
+    const malformedProject = {
+      projectId: 'project-broken',
+      name: 'Broken',
+      session: { schemaVersion: 99 },
+    }
+    window.localStorage.setItem(
+      AUTHORING_PROJECTS_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        activeProjectId: 'project-a',
+        projects: [
+          {
+            projectId: 'project-a',
+            name: 'A',
+            session: JSON.parse(serializeAuthoringSession(createSession())),
+          },
+          duplicateProject,
+          malformedProject,
+        ],
+      }),
+    )
+    const repository = new LocalStorageAuthoringProjectRepository(
+      window.localStorage,
+      () => 'project-recovered',
+    )
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    const backup = repository.exportQuarantinedProjects()
+    expect(backup).toBeDefined()
+
+    const imported = repository.importQuarantinedProjects(loaded.store, backup ?? '')
+
+    expect(imported.ok).toBe(true)
+    if (!imported.ok) return
+    expect(imported.importedProjectIds).toEqual(['project-recovered'])
+    expect(imported.stillQuarantinedCount).toBe(1)
+    expect(imported.store.projects.map((project) => project.name)).toEqual(['A', 'B'])
+    expect(imported.store.activeProjectId).toBe('project-recovered')
+
+    const reloaded = new LocalStorageAuthoringProjectRepository(
+      window.localStorage,
+    ).load()
+    expect(reloaded.ok).toBe(true)
+    if (reloaded.ok) {
+      expect(reloaded.store.projects.map((project) => project.name)).toEqual(['A', 'B'])
+      // The still-malformed entry is preserved exactly once, not duplicated
+      // by carrying the original quarantine plus the re-imported copy.
+      expect(reloaded.quarantinedProjectCount).toBe(1)
+    }
+    expect(
+      JSON.parse(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY) ?? '{}')
+        .projects,
+    ).toContainEqual(malformedProject)
+  })
+
+  it('rejects an unrecognized quarantined backup without changing storage', () => {
+    const repository = new LocalStorageAuthoringProjectRepository(window.localStorage)
+    const loaded = repository.load()
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    const raw = window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
+
+    for (const invalid of ['{broken', '{"schemaVersion":1,"kind":"other","projects":[{}]}']) {
+      const result = repository.importQuarantinedProjects(loaded.store, invalid)
+      expect(result.ok).toBe(false)
+      if (!result.ok) expect(result.code).toBe('QUARANTINED_IMPORT_INVALID')
+    }
+    expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
+  })
+
   it('creates independent projects, normalizes names, and rejects empty names', () => {
     const ids = ['project-a', 'project-b']
     const repository = new LocalStorageAuthoringProjectRepository(

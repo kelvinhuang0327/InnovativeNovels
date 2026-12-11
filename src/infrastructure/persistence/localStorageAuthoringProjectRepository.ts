@@ -3,6 +3,7 @@ import type {
   AuthoringProjectLoadResult,
   AuthoringProjectImportResult,
   AuthoringProjectRepository,
+  AuthoringQuarantinedImportResult,
   AuthoringProjectStoreV1,
 } from '../../application/authoring/authoringProjectRepository'
 import type { AuthoringSession } from '../../application/authoring/authoringSessionRepository'
@@ -266,15 +267,45 @@ export class LocalStorageAuthoringProjectRepository
   }
 
   save(store: AuthoringProjectStoreV1, requirePersistence = false): boolean {
+    return this.saveWithQuarantine(store, requirePersistence, [], [])
+  }
+
+  private saveWithQuarantine(
+    store: AuthoringProjectStoreV1,
+    requirePersistence: boolean,
+    extraQuarantinedProjects: readonly unknown[],
+    consumedQuarantinedProjects: readonly unknown[],
+  ): boolean {
     let previous: string | null | undefined
     try {
       previous = this.storage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
       // Carry quarantined raw entries forward so saving a recovered draft
       // never erases a sibling project that could not be restored.
-      const quarantinedProjects =
+      const carried =
         previous === null
           ? []
           : (parseProjectStoreDetailed(previous)?.quarantinedProjects ?? [])
+      // Entries recovered by a re-import are consumed from quarantine so
+      // the same draft does not live both in the library and in quarantine.
+      const consumed = consumedQuarantinedProjects.map((entry) =>
+        JSON.stringify(entry),
+      )
+      const remainingCarried = carried.filter((entry) => {
+        const index = consumed.indexOf(JSON.stringify(entry))
+        if (index === -1) return true
+        consumed.splice(index, 1)
+        return false
+      })
+      const seen = new Set(remainingCarried.map((entry) => JSON.stringify(entry)))
+      const quarantinedProjects = [
+        ...remainingCarried,
+        ...extraQuarantinedProjects.filter((entry) => {
+          const key = JSON.stringify(entry)
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        }),
+      ]
       const serialized = serializeProjectStore(store, quarantinedProjects)
       if (!parseProjectStore(serialized)) {
         return false
@@ -364,6 +395,95 @@ export class LocalStorageAuthoringProjectRepository
       )
     } catch {
       return undefined
+    }
+  }
+
+  importQuarantinedProjects(
+    store: AuthoringProjectStoreV1,
+    serialized: string,
+  ): AuthoringQuarantinedImportResult {
+    let entries: readonly unknown[]
+    try {
+      const candidate: unknown = JSON.parse(serialized)
+      if (
+        !isRecord(candidate) ||
+        candidate.schemaVersion !== 1 ||
+        candidate.kind !== 'innovative-novels-quarantined-authoring-projects' ||
+        !Array.isArray(candidate.projects) ||
+        candidate.projects.length === 0
+      ) {
+        return {
+          ok: false,
+          code: 'QUARANTINED_IMPORT_INVALID',
+          message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+        }
+      }
+      entries = candidate.projects
+    } catch {
+      return {
+        ok: false,
+        code: 'QUARANTINED_IMPORT_INVALID',
+        message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+      }
+    }
+
+    const projects = [...store.projects]
+    const importedProjectIds: string[] = []
+    const recoveredEntries: unknown[] = []
+    const stillQuarantined: unknown[] = []
+    for (const entry of entries) {
+      const name =
+        isRecord(entry) && typeof entry.name === 'string'
+          ? normalizeName(entry.name)
+          : undefined
+      const session =
+        isRecord(entry) && 'session' in entry
+          ? parseAuthoringSession(JSON.stringify(entry.session))
+          : undefined
+      const sourceProjectId =
+        isRecord(entry) && typeof entry.projectId === 'string'
+          ? entry.projectId
+          : undefined
+      if (!name || !session || !sourceProjectId?.trim()) {
+        stillQuarantined.push(entry)
+        continue
+      }
+      // Fresh identity: the original ID may be the reason it was
+      // quarantined (duplicate) or may collide with a live project.
+      const importedProjectId = allocateProjectId(
+        projects,
+        this.idGenerator,
+        sourceProjectId,
+      )
+      const importedSession = importedProjectId
+        ? remapProjectLocalIdentity(session, sourceProjectId, importedProjectId)
+        : undefined
+      if (!importedProjectId || !importedSession) {
+        stillQuarantined.push(entry)
+        continue
+      }
+      projects.push({ projectId: importedProjectId, name, session: importedSession })
+      importedProjectIds.push(importedProjectId)
+      recoveredEntries.push(entry)
+    }
+
+    const nextStore: AuthoringProjectStoreV1 = {
+      schemaVersion: 1,
+      activeProjectId: importedProjectIds[0] ?? store.activeProjectId,
+      projects,
+    }
+    if (!this.saveWithQuarantine(nextStore, false, stillQuarantined, recoveredEntries)) {
+      return {
+        ok: false,
+        code: 'PERSISTENCE_FAILED',
+        message: 'The quarantined drafts could not be saved. Existing projects were not changed.',
+      }
+    }
+    return {
+      ok: true,
+      store: nextStore,
+      importedProjectIds,
+      stillQuarantinedCount: stillQuarantined.length,
     }
   }
 
