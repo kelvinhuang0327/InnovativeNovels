@@ -628,9 +628,10 @@ describe('Authoring project library UI', () => {
       },
     })
 
-    // Preview first: names/count shown, storage untouched until confirm.
+    // Preview first: names/count and per-entry recoverability prediction
+    // shown, storage untouched until confirm.
     expect(
-      await screen.findByText(/預覽：innovative-novels-quarantined-drafts\.json 共 2 個隔離草稿（回復的草稿、Broken）/),
+      await screen.findByText(/預覽：innovative-novels-quarantined-drafts\.json 共 2 個隔離草稿（回復的草稿（預判可回復）、Broken（預判仍損壞））；預判 1 個可回復、1 個仍損壞/),
     ).toBeInTheDocument()
     expect(
       window.localStorage.getItem('innovative-novels:authoring-projects:v1'),
@@ -691,7 +692,7 @@ describe('Authoring project library UI', () => {
     fireEvent.change(screen.getByLabelText('匯入隔離草稿備份檔案'), {
       target: { files: [new File(['backup'], 'backup.json')] },
     })
-    expect(await screen.findByText(/共 1 個隔離草稿（待確認草稿）/)).toBeInTheDocument()
+    expect(await screen.findByText(/共 1 個隔離草稿（待確認草稿（預判仍損壞））；預判 0 個可回復、1 個仍損壞/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '取消再匯入' }))
     expect(
       await screen.findByText('已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。'),

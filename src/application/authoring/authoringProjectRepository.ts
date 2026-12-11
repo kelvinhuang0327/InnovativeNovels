@@ -51,6 +51,24 @@ export type AuthoringQuarantinedImportResult =
       readonly message: string
     }
 
+export interface AuthoringQuarantinedImportPreviewEntry {
+  readonly name: string
+  // Read-only prediction using the same entry validation as the confirmed
+  // import; allocation/persistence failures at confirm time can still differ.
+  readonly recoverable: boolean
+}
+
+export type AuthoringQuarantinedImportPreviewResult =
+  | {
+      readonly ok: true
+      readonly entries: readonly AuthoringQuarantinedImportPreviewEntry[]
+    }
+  | {
+      readonly ok: false
+      readonly code: string
+      readonly message: string
+    }
+
 export interface AuthoringProjectRepository {
   load(): AuthoringProjectLoadResult
   save(store: AuthoringProjectStoreV1): boolean
@@ -65,6 +83,11 @@ export interface AuthoringProjectRepository {
   // so they can be inspected/recovered outside the app. Undefined when
   // there is nothing quarantined. Never deletes or rewrites storage.
   exportQuarantinedProjects(): string | undefined
+  // Read-only preview of a quarantined-projects backup: predicts per entry
+  // whether it is recoverable or still malformed, without writing storage.
+  previewQuarantinedImport(
+    serialized: string,
+  ): AuthoringQuarantinedImportPreviewResult
   // Re-import a quarantined-projects backup produced by
   // exportQuarantinedProjects(). Recoverable entries join the library
   // under fresh IDs; still-malformed entries return to quarantine.

@@ -17,6 +17,7 @@ import type {
   AuthoringProjectLoadResult,
   AuthoringProjectRepository,
   AuthoringProjectStoreV1,
+  AuthoringQuarantinedImportPreviewEntry,
 } from '../../application/authoring/authoringProjectRepository'
 import {
   getActiveProject,
@@ -136,48 +137,7 @@ interface FileExportFeedback {
 interface PendingQuarantinedImport {
   readonly fileName: string
   readonly text: string
-  readonly entryNames: readonly string[]
-}
-
-// Preview-only parse of a quarantined backup: counts entries and lists
-// names without touching storage. The repository stays the authority on
-// confirm (recoverable vs still-malformed is decided there, unchanged).
-function previewQuarantinedBackup(
-  text: string,
-): readonly string[] | undefined {
-  try {
-    const candidate: unknown = JSON.parse(text)
-    if (
-      typeof candidate !== 'object' ||
-      candidate === null ||
-      Array.isArray(candidate)
-    ) {
-      return undefined
-    }
-    const record = candidate as Record<string, unknown>
-    if (
-      record.schemaVersion !== 1 ||
-      record.kind !== 'innovative-novels-quarantined-authoring-projects' ||
-      !Array.isArray(record.projects) ||
-      record.projects.length === 0
-    ) {
-      return undefined
-    }
-    return record.projects.map((entry) => {
-      if (
-        typeof entry === 'object' &&
-        entry !== null &&
-        !Array.isArray(entry) &&
-        typeof (entry as Record<string, unknown>).name === 'string' &&
-        ((entry as Record<string, unknown>).name as string).trim()
-      ) {
-        return ((entry as Record<string, unknown>).name as string).trim()
-      }
-      return '未命名草稿'
-    })
-  } catch {
-    return undefined
-  }
+  readonly entries: readonly AuthoringQuarantinedImportPreviewEntry[]
 }
 
 function restoredAppendBuildResult(
@@ -764,13 +724,14 @@ export function AuthoringPreviewScreen({
         fail(read.message)
         return
       }
-      const entryNames = previewQuarantinedBackup(read.text)
-      if (!entryNames) {
+      const preview = projectRepository.previewQuarantinedImport(read.text)
+      if (!preview.ok) {
         fail('無法再匯入隔離草稿備份，原有專案未變更。')
         return
       }
-      // Preview only: storage is untouched until the user confirms.
-      setPendingQuarantinedImport({ fileName, text: read.text, entryNames })
+      // Preview only (with per-entry recoverability prediction): storage
+      // is untouched until the user confirms.
+      setPendingQuarantinedImport({ fileName, text: read.text, entries: preview.entries })
     } catch {
       if (request === projectFileImportRequest.current) {
         fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
@@ -1497,9 +1458,27 @@ export function AuthoringPreviewScreen({
                 <div aria-label="隔離草稿再匯入預覽" role="group">
                   <p role="status">
                     預覽：{pendingQuarantinedImport.fileName} 共{' '}
-                    {pendingQuarantinedImport.entryNames.length}{' '}
-                    個隔離草稿（{pendingQuarantinedImport.entryNames.join('、')}）。
-                    尚未寫入；確認後可回復者加入專案庫，仍損壞者保留隔離，未被刪除。
+                    {pendingQuarantinedImport.entries.length}{' '}
+                    個隔離草稿（
+                    {pendingQuarantinedImport.entries
+                      .map(
+                        (entry) =>
+                          `${entry.name}（${entry.recoverable ? '預判可回復' : '預判仍損壞'}）`,
+                      )
+                      .join('、')}
+                    ）；預判{' '}
+                    {
+                      pendingQuarantinedImport.entries.filter(
+                        (entry) => entry.recoverable,
+                      ).length
+                    }{' '}
+                    個可回復、
+                    {
+                      pendingQuarantinedImport.entries.filter(
+                        (entry) => !entry.recoverable,
+                      ).length
+                    }{' '}
+                    個仍損壞。尚未寫入；確認後可回復者加入專案庫，仍損壞者保留隔離，未被刪除。
                   </p>
                   <button
                     disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
