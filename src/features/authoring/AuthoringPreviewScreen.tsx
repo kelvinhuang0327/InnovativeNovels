@@ -836,7 +836,16 @@ export function AuthoringPreviewScreen({
         // Same batch as setProjectStore so autosave cannot overwrite the
         // recovered session with the previously active project's session.
         setProjectName(recovered.name)
+        // A pending draft-file preview is library-scoped file content,
+        // not part of the previous session: restoring the recovered
+        // session must not silently discard it (the user would have to
+        // re-select the draft file), so retain it across the switch.
+        const retainedDraftPreview = draftFilePreviewRef.current
         restoreProjectSession(recovered.session)
+        if (retainedDraftPreview) {
+          draftFilePreviewRef.current = retainedDraftPreview
+          setDraftFilePreview(retainedDraftPreview)
+        }
       }
       const reloaded = projectRepository.load()
       if (reloaded.ok) {
