@@ -1,7 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // One config for every browser test. Run `npm run build` first: the
-// server is `vite preview`, and the offline journey serves `dist/`.
+// journeys and the narrow authoring checks use `vite preview`, and the
+// offline journey serves `dist/`. The desktop reader journey stays on the
+// dev server because it intercepts the book JSON module request.
+const DEV = 'http://127.0.0.1:4173'
+const PREVIEW = 'http://127.0.0.1:4174'
 const reader = {
   serviceWorkers: 'block' as const,
   launchOptions: { chromiumSandbox: true },
@@ -17,19 +21,17 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 8_000 },
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: PREVIEW,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'off',
   },
-  webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: DEV, reuseExistingServer: false, timeout: 30_000 },
+    { command: 'npm run preview -- --host 127.0.0.1 --port 4174 --strictPort', url: PREVIEW, reuseExistingServer: false, timeout: 30_000 },
+  ],
   projects: [
-    { name: 'reader-desktop', testDir: './e2e', use: { ...devices['Desktop Chrome'], ...reader, viewport: { width: 1280, height: 900 } } },
+    { name: 'reader-desktop', testDir: './e2e', use: { ...devices['Desktop Chrome'], ...reader, baseURL: DEV, viewport: { width: 1280, height: 900 } } },
     {
       name: 'authoring-narrow', testDir: './e2e', testMatch: 'authoring-*.spec.ts',
       use: { ...devices['Desktop Chrome'], ...reader, viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true },

@@ -40,7 +40,7 @@ npm run preview    # 預覽 production build
 | `npm run lint` | ESLint |
 | `npm run build` | 型別檢查 + 內容驗證 + Vite build |
 | `npm run validate:content` | 僅跑 catalog 內容載入測試 |
-| `npm run test:e2e` | 全部 Playwright 測試（`e2e/` + `tests/e2e/`，preview :4173，需先 `npm run build`） |
+| `npm run test:e2e` | 全部 Playwright 測試（`e2e/` + `tests/e2e/`，dev :4173 + preview :4174，需先 `npm run build`） |
 | `npm run cap:sync` / `cap:ios` / `cap:android` | Capacitor 同步／開啟原生專案（本機路徑限制見下） |
 | `npm run verify:wrapper` | 驗證 Capacitor wrapper 產物 |
 | `npm run test:ios` / `test:android` | 原生 UI／instrumented 測試（需 Xcode／Android SDK） |
