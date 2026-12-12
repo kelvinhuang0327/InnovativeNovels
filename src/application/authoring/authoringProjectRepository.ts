@@ -53,10 +53,20 @@ export type AuthoringQuarantinedImportResult =
 
 export interface AuthoringQuarantinedImportPreviewEntry {
   readonly name: string
-  // Read-only prediction using the same entry validation as the confirmed
-  // import; allocation/persistence failures at confirm time can still differ.
+  // Read-only prediction from the same decision the confirmed import uses;
+  // only fresh-ID allocation or persistence at confirm time can still differ.
   readonly recoverable: boolean
+  // Why an entry stays quarantined; 'recoverable' when it can be re-imported.
+  readonly reason: AuthoringQuarantinedEntryReason
 }
+
+export type AuthoringQuarantinedEntryReason =
+  | 'recoverable'
+  | 'not_an_object'
+  | 'missing_name'
+  | 'invalid_session'
+  | 'missing_project_id'
+  | 'batch_belongs_to_other_project'
 
 export type AuthoringQuarantinedImportPreviewResult =
   | {

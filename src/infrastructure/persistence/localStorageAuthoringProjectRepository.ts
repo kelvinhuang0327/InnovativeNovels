@@ -3,6 +3,7 @@ import type {
   AuthoringProjectLoadResult,
   AuthoringProjectImportResult,
   AuthoringProjectRepository,
+  AuthoringQuarantinedEntryReason,
   AuthoringQuarantinedImportPreviewResult,
   AuthoringQuarantinedImportResult,
   AuthoringProjectStoreV1,
@@ -215,38 +216,41 @@ interface ClassifiedQuarantinedEntry {
   readonly name: string | undefined
   readonly session: AuthoringSession | undefined
   readonly sourceProjectId: string | undefined
-  // Same entry validation the confirmed import applies, minus fresh-ID
-  // allocation and persistence, so a preview can predict recoverability
-  // read-only without consuming IDs or touching storage.
-  readonly recoverable: boolean
+  // The one decision both preview and confirmed import use, so the preview
+  // cannot promise an outcome the import then contradicts. Only fresh-ID
+  // allocation (a storage-time fact) can still keep a recoverable entry back.
+  readonly reason: AuthoringQuarantinedEntryReason
 }
 
 function classifyQuarantinedEntry(entry: unknown): ClassifiedQuarantinedEntry {
+  const record = isRecord(entry) ? entry : undefined
   const name =
-    isRecord(entry) && typeof entry.name === 'string'
-      ? normalizeName(entry.name)
-      : undefined
+    typeof record?.name === 'string' ? normalizeName(record.name) : undefined
   const session =
-    isRecord(entry) && 'session' in entry
-      ? parseAuthoringSession(JSON.stringify(entry.session))
+    record && 'session' in record
+      ? parseAuthoringSession(JSON.stringify(record.session))
       : undefined
   const sourceProjectId =
-    isRecord(entry) && typeof entry.projectId === 'string'
-      ? entry.projectId
+    typeof record?.projectId === 'string' && record.projectId.trim()
+      ? record.projectId
       : undefined
   const batchProjectId = session?.continuityReviewBatch?.projectId
-  const recoverable = Boolean(
-    name &&
-      session &&
-      sourceProjectId?.trim() &&
-      (batchProjectId === undefined || batchProjectId === sourceProjectId),
-  )
+
+  // First failing rule wins; order matches what a user can fix first.
+  const rules: ReadonlyArray<[boolean, AuthoringQuarantinedEntryReason]> = [
+    [!record, 'not_an_object'],
+    [!name, 'missing_name'],
+    [!session, 'invalid_session'],
+    [!sourceProjectId, 'missing_project_id'],
+    [batchProjectId !== undefined && batchProjectId !== sourceProjectId, 'batch_belongs_to_other_project'],
+  ]
+  const reason = rules.find(([fails]) => fails)?.[1] ?? 'recoverable'
   return {
     displayName: name ?? '未命名草稿',
     name,
     session,
     sourceProjectId,
-    recoverable,
+    reason,
   }
 }
 
@@ -475,7 +479,11 @@ export class LocalStorageAuthoringProjectRepository
       ok: true,
       entries: entries.map((entry) => {
         const classified = classifyQuarantinedEntry(entry)
-        return { name: classified.displayName, recoverable: classified.recoverable }
+        return {
+          name: classified.displayName,
+          recoverable: classified.reason === 'recoverable',
+          reason: classified.reason,
+        }
       }),
     }
   }
@@ -498,11 +506,8 @@ export class LocalStorageAuthoringProjectRepository
     const recoveredEntries: unknown[] = []
     const stillQuarantined: unknown[] = []
     for (const entry of entries) {
-      const { name, session, sourceProjectId } = classifyQuarantinedEntry(entry)
-      // Confirm path unchanged: continuity-identity mismatch is still
-      // decided by remapProjectLocalIdentity after ID allocation below;
-      // only the preview predicts it ahead of time via `recoverable`.
-      if (!name || !session || !sourceProjectId?.trim()) {
+      const { name, session, sourceProjectId, reason } = classifyQuarantinedEntry(entry)
+      if (reason !== 'recoverable' || !name || !session || !sourceProjectId) {
         stillQuarantined.push(entry)
         continue
       }

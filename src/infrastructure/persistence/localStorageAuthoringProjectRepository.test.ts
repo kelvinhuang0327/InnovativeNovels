@@ -399,10 +399,10 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     expect(repository.previewQuarantinedImport(backup)).toEqual({
       ok: true,
       entries: [
-        { name: 'B', recoverable: true },
-        { name: 'Broken', recoverable: false },
-        { name: 'NoId', recoverable: false },
-        { name: '未命名草稿', recoverable: false },
+        { name: 'B', recoverable: true, reason: 'recoverable' },
+        { name: 'Broken', recoverable: false, reason: 'invalid_session' },
+        { name: 'NoId', recoverable: false, reason: 'missing_project_id' },
+        { name: '未命名草稿', recoverable: false, reason: 'not_an_object' },
       ],
     })
     expect(repository.previewQuarantinedImport('{broken')).toEqual({
@@ -414,6 +414,72 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     // Read-only: storage untouched and no fresh IDs allocated.
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
     expect(idCalls).toBe(0)
+  })
+
+  describe('quarantined re-import: preview and import make the same decision', () => {
+    const valid = () => JSON.parse(serializeAuthoringSession(createSession()))
+    const withBatch = (projectId: string | undefined) =>
+      JSON.parse(
+        serializeAuthoringSession(
+          createSession({
+            continuityReviewBatch: {
+              schemaVersion: 1,
+              ...(projectId === undefined ? {} : { projectId }),
+              reviewedFromSequence: 1,
+              reviewedToSequence: 1,
+              sourceDraftFingerprint: 'draft-range-fingerprint',
+              sourceBibleFingerprint: 'bible-fingerprint',
+              generatedPrompt: 'Role: Novel Story Bible Continuity Review Agent',
+              proposals: [],
+              status: 'DRAFT',
+            },
+          }),
+        ),
+      )
+    const cases: ReadonlyArray<[string, unknown, string]> = [
+      ['valid entry', { projectId: 'p-1', name: 'A', session: valid() }, 'recoverable'],
+      ['name with spaces', { projectId: 'p-1', name: '  A  ', session: valid() }, 'recoverable'],
+      ['string entry', 'not-a-project', 'not_an_object'],
+      ['null entry', null, 'not_an_object'],
+      ['array entry', [1, 2], 'not_an_object'],
+      ['blank name', { projectId: 'p-1', name: '   ', session: valid() }, 'missing_name'],
+      ['numeric name', { projectId: 'p-1', name: 7, session: valid() }, 'missing_name'],
+      ['no session', { projectId: 'p-1', name: 'A' }, 'invalid_session'],
+      ['future schema', { projectId: 'p-1', name: 'A', session: { schemaVersion: 99 } }, 'invalid_session'],
+      ['no project id', { name: 'A', session: valid() }, 'missing_project_id'],
+      ['blank project id', { projectId: '  ', name: 'A', session: valid() }, 'missing_project_id'],
+      ['numeric project id', { projectId: 42, name: 'A', session: valid() }, 'missing_project_id'],
+      ['batch for another project', { projectId: 'p-1', name: 'A', session: withBatch('p-2') }, 'batch_belongs_to_other_project'],
+      ['batch for this project', { projectId: 'p-1', name: 'A', session: withBatch('p-1') }, 'recoverable'],
+      ['batch with no project', { projectId: 'p-1', name: 'A', session: withBatch(undefined) }, 'recoverable'],
+    ]
+
+    it.each(cases)('%s', (_label, entry, reason) => {
+      const backup = JSON.stringify({
+        schemaVersion: 1,
+        kind: 'innovative-novels-quarantined-authoring-projects',
+        projects: [entry],
+      })
+      let nextId = 0
+      const repository = new LocalStorageAuthoringProjectRepository(
+        window.localStorage,
+        () => `fresh-${(nextId += 1)}`,
+      )
+      const loaded = repository.load()
+      expect(loaded.ok).toBe(true)
+      if (!loaded.ok) return
+
+      const preview = repository.previewQuarantinedImport(backup)
+      expect(preview.ok).toBe(true)
+      if (!preview.ok) return
+      expect(preview.entries[0].reason).toBe(reason)
+
+      const imported = repository.importQuarantinedProjects(loaded.store, backup)
+      expect(imported.ok).toBe(true)
+      if (!imported.ok) return
+      expect(imported.importedProjectIds.length === 1).toBe(preview.entries[0].recoverable)
+      expect(imported.stillQuarantinedCount).toBe(preview.entries[0].recoverable ? 0 : 1)
+    })
   })
 
   it('creates independent projects, normalizes names, and rejects empty names', () => {
