@@ -40,21 +40,16 @@ npm run preview    # 預覽 production build
 | `npm run lint` | ESLint |
 | `npm run build` | 型別檢查 + 內容驗證 + Vite build |
 | `npm run validate:content` | 僅跑 catalog 內容載入測試 |
-| `npm run test:e2e` | Playwright（`playwright.config.ts`，`e2e/`，Chromium，dev server :4173） |
-| `npm run test:e2e:journeys` | Playwright journeys（`tests/e2e/`，preview :4174，多裝置專案） |
+| `npm run test:e2e` | 全部 Playwright 測試（`e2e/` + `tests/e2e/`，dev :4173 + preview :4174，需先 `npm run build`） |
 | `npm run cap:sync` / `cap:ios` / `cap:android` | Capacitor 同步／開啟原生專案（本機路徑限制見下） |
 | `npm run verify:wrapper` | 驗證 Capacitor wrapper 產物 |
 | `npm run test:ios` / `test:android` | 原生 UI／instrumented 測試（需 Xcode／Android SDK） |
 | `npm run start:local-authoring` | 本機 authoring 服務（見 `scripts/serve-local-authoring.mjs`） |
 
-另有專用 Playwright 設定：`playwright.draft-restore.config.ts`、
-`playwright.export-feedback.config.ts`，執行前請先確認其本機路徑與
-前置條件（例如 draft-restore 設定寫死了 macOS Node 路徑與 Chrome channel）。
-
 CI（`.github/workflows/ci.yml`，push 到 `main` 與 PR 時）依序執行：
 `npm ci` → `npm run test -- --run` → `npm run lint` → `npm run build`
-→ `cap copy ios/android` → `npm run verify:wrapper`。CI 目前不跑
-Playwright e2e 與原生測試。
+→ `cap copy ios/android` → `npm run verify:wrapper`；另一個 `e2e` job
+跑全部 Playwright 測試（Chromium + WebKit）。CI 不跑原生測試。
 
 ## 目錄結構
 
@@ -95,9 +90,8 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 
 1. 單元／元件：`npm test -- --run`（Vitest + Testing Library + jsdom）。
 2. 型別與 lint：`npm run typecheck`、`npm run lint`。
-3. E2E：先 `npx playwright install` 安裝瀏覽器，再跑
-   `npm run test:e2e` 或 `npm run test:e2e:journeys`
-   （journeys 使用 preview server，需先有可用的 build）。
+3. E2E：先 `npx playwright install` 安裝瀏覽器，`npm run build` 後跑
+   `npm run test:e2e`。
 4. 原生：`npm run test:ios`（Xcode 模擬器）／`npm run test:android`
    （Android SDK + 模擬器或實機），環境未備齊時不要宣稱通過。
 
@@ -108,13 +102,9 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 
 - 功能完成度未逐項驗收：請用
   [功能完成度矩陣](docs/feature-completion-matrix.md) 記錄證據後再更新本表。
-- 部分 scripts 寫死本機環境：`cap:sync` 與
-  `playwright.draft-restore.config.ts` 指向 macOS Homebrew Node 路徑、
-  `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
-- CI 不涵蓋 Playwright e2e、iOS／Android 原生測試與簽章／發行流程；
-  這些仍需本機或專用環境驗證（待確認）。
-- repo 內已有被追蹤的測試產物（如 `test-results/.last-run.json`）與
-  `nightly-test-status.html`；`.gitignore` 規則只影響未來未追蹤檔案，
-  既有檔案的去留需專案負責人決定，見治理文件。
+- `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
+- CI 不涵蓋 iOS／Android 原生測試與簽章／發行流程；這些仍需本機或
+  專用環境驗證（待確認）。
+- `nightly-test-status.html` 的去留需專案負責人決定，見治理文件。
 - 認證、付款、entitlement 等行為是否存在／完成，未在本次文件對齊中
   驗證，標示為待確認，不要據此對外宣稱。

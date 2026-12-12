@@ -8,9 +8,8 @@
 - `.gitignore` 已忽略 `/test-results/`、`/playwright-report/`、
   `/playwright/.cache/`，以及 nightly dashboard 的產生資料
   （`tests/fable-nightly/dashboard-data/nightly-data.json` / `.js`）。
-- 但 `test-results/.last-run.json` 仍被 git 追蹤：ignore 規則不會
-  自動取消追蹤既有檔案，所以它會持續出現在 repo 中，直到有人明確
-  決定取消追蹤。
+- `test-results/.last-run.json` 已取消追蹤（負責人決定），由 ignore 規則接管。
+- CI 的 `e2e` job 失敗時上傳 `test-results/` 作為 artifact（保留 7 天）。
 - `nightly-test-status.html` 是被追蹤的靜態頁面，載入
   `tests/fable-nightly/dashboard/` 的 CSS/JS 與 dashboard-data；
   依其頁面說明，它是唯讀 projection，編輯它不會改變 nightly 狀態。
@@ -30,9 +29,5 @@
 
 ## 待負責人決定的事項
 
-1. `test-results/.last-run.json`：保留追蹤，或 `git rm --cached` 後
-   由 ignore 規則接管（檔案本身保留在本機）。
-2. `nightly-test-status.html` 與 `tests/fable-nightly/`：保留為靜態
+1. `nightly-test-status.html` 與 `tests/fable-nightly/`：保留為靜態
    頁面、改由排程／CI 產生，或封存。
-3. 是否在 CI 上傳 Playwright report／trace 作為 artifact（目前 CI
-   不跑 e2e）。
