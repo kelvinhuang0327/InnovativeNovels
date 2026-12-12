@@ -67,6 +67,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The reader/authoring projects launch Chromium with its sandbox on.
+      # Ubuntu 24.04 blocks the unprivileged user namespaces it needs.
+      - name: Allow the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Playwright
         run: npm run test:e2e
 
