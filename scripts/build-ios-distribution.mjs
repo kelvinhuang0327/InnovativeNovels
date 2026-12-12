@@ -27,7 +27,7 @@ const env = {
   DEVELOPER_DIR: developerDir,
   LANG: 'en_US.UTF-8',
   LC_ALL: 'en_US.UTF-8',
-  PATH: `/opt/homebrew/Cellar/node/24.9.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`
+  PATH: `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`
 }
 
 // 3. Inspect signing identities and team capabilities
