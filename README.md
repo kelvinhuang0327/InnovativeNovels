@@ -105,6 +105,6 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 - `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
 - CI 不涵蓋 iOS／Android 原生測試與簽章／發行流程；這些仍需本機或
   專用環境驗證（待確認）。
-- `nightly-test-status.html` 的去留需專案負責人決定，見治理文件。
+- `nightly-test-status.html` 是本機 nightly 結果的檢視頁，資料檔不進版控，見治理文件。
 - 認證、付款、entitlement 等行為是否存在／完成，未在本次文件對齊中
   驗證，標示為待確認，不要據此對外宣稱。
