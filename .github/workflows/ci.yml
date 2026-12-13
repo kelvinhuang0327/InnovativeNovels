@@ -33,6 +33,11 @@ jobs:
       - name: Run tests
         run: npm run test -- --run
 
+      - name: Tests must not change the working tree
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+
       - name: Lint
         run: npm run lint
 
@@ -74,6 +79,11 @@ jobs:
 
       - name: Playwright
         run: npm run test:e2e
+
+      - name: Tests must not change the working tree
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
       - name: Upload test results
         if: failure()
