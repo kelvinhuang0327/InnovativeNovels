@@ -1,5 +1,5 @@
-import type { Draft, AuthoringSpecValidationError } from '../../domain/authoring/authoringContracts'
-import type { DraftQualityResult } from '../../domain/authoring/qualityEvaluator'
+import type { Draft, AuthoringSpecValidationError } from '../../domain/authoring/authoringContracts.ts'
+import type { DraftQualityResult } from '../../domain/authoring/qualityEvaluator.ts'
 
 export interface AuthoringGatewayRequest {
   readonly premise: string

@@ -3,16 +3,16 @@ import type {
   Draft,
   GeneratedDraft,
   GenerationRequest,
-} from '../../domain/authoring/authoringContracts'
+} from '../../domain/authoring/authoringContracts.ts'
 import {
   buildGenerationRequest,
   validateAuthoringSpec,
-} from '../../domain/authoring/authoringContracts'
+} from '../../domain/authoring/authoringContracts.ts'
 import {
   evaluateDraftQuality,
-} from '../../domain/authoring/qualityEvaluator'
-import type { GenerationProvider } from './generationProvider'
-import { parseChapterContinuityMetadata } from '../../domain/authoring/batchContinuityReview'
+} from '../../domain/authoring/qualityEvaluator.ts'
+import type { GenerationProvider } from './generationProvider.ts'
+import { parseChapterContinuityMetadata } from '../../domain/authoring/batchContinuityReview.ts'
 
 export type CreateDraftResult =
   | {

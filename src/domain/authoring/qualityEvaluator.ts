@@ -1,5 +1,5 @@
-import type { GeneratedDraft } from './authoringContracts'
-import { evaluateBatchContinuity, type BatchContinuityWarning } from './batchContinuityReview'
+import type { GeneratedDraft } from './authoringContracts.ts'
+import { evaluateBatchContinuity, type BatchContinuityWarning } from './batchContinuityReview.ts'
 
 export const MIN_USEFUL_PROSE_PARAGRAPHS = 5
 

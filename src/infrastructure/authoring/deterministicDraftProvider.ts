@@ -1,8 +1,8 @@
-import type { GenerationProvider } from '../../application/authoring/generationProvider'
+import type { GenerationProvider } from '../../application/authoring/generationProvider.ts'
 import type {
   GeneratedDraft,
   GenerationRequest,
-} from '../../domain/authoring/authoringContracts'
+} from '../../domain/authoring/authoringContracts.ts'
 
 export const DETERMINISTIC_DRAFT_PROVIDER_NAME = 'deterministic-local-demo'
 
