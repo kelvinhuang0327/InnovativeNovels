@@ -171,6 +171,42 @@ describe('Draft JSON file restore', () => {
     expect(create).toHaveBeenCalledTimes(1)
   })
 
+  it('blocks file selection in the same batch as submitting, keeps the preview, and reads after generation', async () => {
+    const { read, props } = setup()
+    const before = await exportBAndSelectA()
+    await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
+    expect(read).toHaveBeenCalledTimes(1)
+    const generations: ((result: { ok: false; status: 'provider_error'; message: string }) => void)[] = []
+    props.gatewayClient.generateDraft.mockImplementation(
+      () => new Promise((resolve) => { generations.push(resolve) }),
+    )
+    const form = screen.getByRole('button', { name: '產生草稿預覽' }).closest('form')
+    expect(form).not.toBeNull()
+    // Same batch: isSubmitting state is still stale, so only the
+    // synchronous ref can block the selection from importing
+    // mid-generation; the blocked file must not be read silently.
+    act(() => {
+      fireEvent.submit(form as HTMLFormElement)
+      fireEvent.change(screen.getByLabelText('Import Project file'), {
+        target: { files: [new File(['blocked'], 'blocked.json')] },
+      })
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('未讀取所選檔案')
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('region', { name: '草稿 JSON 還原預覽' })).toBeInTheDocument()
+    expect(window.localStorage.getItem(storageKey)).toBe(before)
+    await act(async () => {
+      generations.shift()?.({ ok: false, status: 'provider_error', message: 'not used' })
+    })
+    expect(await screen.findByRole('button', { name: '產生草稿預覽' })).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Import Project file'), {
+      target: { files: [new File(['synthetic'], 'draft.json')] },
+    })
+    await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(window.localStorage.getItem(storageKey)).toBe(before)
+  })
+
   it('reports exhausted identity collisions without replacing any project', async () => {
     setup(() => 'project-a')
     const before = await exportBAndSelectA()

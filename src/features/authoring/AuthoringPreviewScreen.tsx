@@ -881,10 +881,19 @@ export function AuthoringPreviewScreen({
     if (!projectRepository || !projectStore || !portableProjectFilePort) {
       return
     }
-    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
+    if (files.length === 0) return
+    // Synchronous refs, not stale busy/submitting state (same pattern as
+    // the quarantined-backup selection): a selection in the same batch
+    // as submitting must not start an import mid-generation, and a
+    // blocked selection must say so instead of silently dropping the
+    // chosen file. The existing preview is kept until a new selection
+    // is actually read (clearDraftFilePreview below).
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
+      setProjectError('目前有其他檔案處理或草稿產生進行中；未讀取所選檔案，原有作品保留，請稍後再選擇。')
+      return
+    }
     clearDraftFilePreview()
     setProjectError(undefined)
-    if (files.length === 0) return
     if (files.length !== 1 || !files[0]) {
       setProjectError('Please select exactly one project or draft JSON file.')
       return
