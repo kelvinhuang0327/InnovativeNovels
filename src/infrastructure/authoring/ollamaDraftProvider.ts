@@ -1,5 +1,5 @@
-import type { GenerationProvider } from '../../application/authoring/generationProvider'
-import type { GeneratedDraft, GenerationRequest } from '../../domain/authoring/authoringContracts'
+import type { GenerationProvider } from '../../application/authoring/generationProvider.ts'
+import type { GeneratedDraft, GenerationRequest } from '../../domain/authoring/authoringContracts.ts'
 
 export interface OllamaDraftProviderOptions {
   readonly model: string

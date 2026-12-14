@@ -1,5 +1,5 @@
-import type { DraftQualityResult } from './qualityEvaluator'
-import type { ChapterContinuityMetadata } from './batchContinuityReview'
+import type { DraftQualityResult } from './qualityEvaluator.ts'
+import type { ChapterContinuityMetadata } from './batchContinuityReview.ts'
 
 export const DEFAULT_REQUESTED_CHAPTER_COUNT = 3
 export const MAX_REQUESTED_CHAPTER_COUNT = 6

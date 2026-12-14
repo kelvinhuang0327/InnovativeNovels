@@ -1,4 +1,4 @@
-import type { StoryBibleV1 } from './storyBible'
+import type { StoryBibleV1 } from './storyBible.ts'
 
 /** Author-supplied observations, never canon or a proof of narrative correctness. */
 export interface ChapterContinuityMetadata {

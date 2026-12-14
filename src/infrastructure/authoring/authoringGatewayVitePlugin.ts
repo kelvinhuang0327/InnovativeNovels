@@ -4,8 +4,8 @@ import {
   AUTHORING_GATEWAY_PATH,
   createAuthoringGatewayHandler,
 } from './authoringGateway.js'
-import { createLocalAuthoringRuntime } from './localAuthoringRuntime'
-import { readAuthoringBody } from './localAuthoringServer'
+import { createLocalAuthoringRuntime } from './localAuthoringRuntime.ts'
+import { readAuthoringBody } from './localAuthoringServer.ts'
 
 const STATUS_PATH = '/api/authoring/status'
 const INTERNAL_GATEWAY_RESPONSE = JSON.stringify({

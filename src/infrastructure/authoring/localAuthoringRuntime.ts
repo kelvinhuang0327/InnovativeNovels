@@ -1,5 +1,5 @@
-import { createAuthoringGatewayHandler } from './authoringGateway'
-import { OllamaDraftProvider } from './ollamaDraftProvider'
+import { createAuthoringGatewayHandler } from './authoringGateway.ts'
+import { OllamaDraftProvider } from './ollamaDraftProvider.ts'
 
 export interface LocalAuthoringEnvironment {
   readonly AUTHORING_PROVIDER?: string
