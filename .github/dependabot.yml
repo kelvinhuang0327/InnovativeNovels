@@ -30,3 +30,11 @@ updates:
       # Bump it together with the CI Node version, not on its own.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # TypeScript 7 waits on typescript-eslint, whose peer range is
+      # typescript <6.1; a TS major PR can only fail lint until that lands.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # Capacitor majors need `npx cap migrate` plus native iOS/Android
+      # builds on a Mac; do them by hand, all @capacitor/* packages together.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
