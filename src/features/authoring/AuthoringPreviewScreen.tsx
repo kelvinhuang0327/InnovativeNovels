@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import { describeFileExport, FILE_EXPORT_ERROR, type TextFileExportPort } from '../../application/export/textFileExportPort'
 import { defaultTextFileExportPort } from '../../infrastructure/export/platformTextFileExportAdapter'
 import type {
@@ -397,7 +404,12 @@ export function AuthoringPreviewScreen({
     fileExportFeedbackRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [visibleFileExportFeedback])
 
-  useEffect(() => {
+  // Persist in the same commit that renders the session. A passive effect
+  // runs later for updates that land after an await (draft generation,
+  // published-book fingerprinting, append preparation), leaving a window
+  // where the result is on screen but storage still holds the previous
+  // session; a reload or a read in that window loses or contradicts it.
+  useLayoutEffect(() => {
     if (projectRepository && projectStore) {
       const nextStore = replaceProjectSession(
         projectStore,
@@ -881,10 +893,19 @@ export function AuthoringPreviewScreen({
     if (!projectRepository || !projectStore || !portableProjectFilePort) {
       return
     }
-    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmitting) return
+    if (files.length === 0) return
+    // Synchronous refs, not stale busy/submitting state (same pattern as
+    // the quarantined-backup selection): a selection in the same batch
+    // as submitting must not start an import mid-generation, and a
+    // blocked selection must say so instead of silently dropping the
+    // chosen file. The existing preview is kept until a new selection
+    // is actually read (clearDraftFilePreview below).
+    if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
+      setProjectError('目前有其他檔案處理或草稿產生進行中；未讀取所選檔案，原有作品保留，請稍後再選擇。')
+      return
+    }
     clearDraftFilePreview()
     setProjectError(undefined)
-    if (files.length === 0) return
     if (files.length !== 1 || !files[0]) {
       setProjectError('Please select exactly one project or draft JSON file.')
       return
