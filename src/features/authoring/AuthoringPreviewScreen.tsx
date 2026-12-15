@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import { describeFileExport, FILE_EXPORT_ERROR, type TextFileExportPort } from '../../application/export/textFileExportPort'
 import { defaultTextFileExportPort } from '../../infrastructure/export/platformTextFileExportAdapter'
 import type {
@@ -397,7 +404,12 @@ export function AuthoringPreviewScreen({
     fileExportFeedbackRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [visibleFileExportFeedback])
 
-  useEffect(() => {
+  // Persist in the same commit that renders the session. A passive effect
+  // runs later for updates that land after an await (draft generation,
+  // published-book fingerprinting, append preparation), leaving a window
+  // where the result is on screen but storage still holds the previous
+  // session; a reload or a read in that window loses or contradicts it.
+  useLayoutEffect(() => {
     if (projectRepository && projectStore) {
       const nextStore = replaceProjectSession(
         projectStore,
