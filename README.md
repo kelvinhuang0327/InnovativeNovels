@@ -27,7 +27,7 @@ authoring、PWA 與原生 wrapper 等模組；各功能在各平台的完成度�
 ```bash
 npm ci
 npm run dev        # Vite 開發伺服器
-npm run build      # tsc -b && validate:content && vite build
+npm run build      # tsc -b && validate:content && vite build && check:bundle
 npm run preview    # 預覽 production build
 ```
 
@@ -40,16 +40,30 @@ npm run preview    # 預覽 production build
 | `npm run lint` | ESLint |
 | `npm run build` | 型別檢查 + 內容驗證 + Vite build |
 | `npm run validate:content` | 僅跑 catalog 內容載入測試 |
-| `npm run test:e2e` | 全部 Playwright 測試（`e2e/` + `tests/e2e/`，dev :4173 + preview :4174，需先 `npm run build`） |
+| `npm run test:e2e` | 全部 Playwright 測試（`e2e/` + `tests/e2e/`，dev :4173 + preview :4174，需先 `npm run build`；本機 workers 1、CI workers 2） |
 | `npm run cap:sync` / `cap:ios` / `cap:android` | Capacitor 同步／開啟原生專案（本機路徑限制見下） |
 | `npm run verify:wrapper` | 驗證 Capacitor wrapper 產物 |
 | `npm run test:ios` / `test:android` | 原生 UI／instrumented 測試（需 Xcode／Android SDK） |
 | `npm run start:local-authoring` | 本機 authoring 服務（見 `scripts/serve-local-authoring.mjs`） |
 
-CI（`.github/workflows/ci.yml`，push 到 `main` 與 PR 時）依序執行：
-`npm ci` → `npm run test -- --run` → `npm run lint` → `npm run build`
-→ `cap copy ios/android` → `npm run verify:wrapper`；另一個 `e2e` job
-跑全部 Playwright 測試（Chromium + WebKit）。CI 不跑原生測試。
+CI（`.github/workflows/ci.yml`，push 到 `main` 與 PR 時；PR 有新
+commit 時會取消同分支進行中的舊 run）有兩個 job：
+
+- `verify`（timeout 20 分鐘）：`npm ci` → `npm run test -- --run`
+  → 工作區乾淨檢查（`git status --porcelain` 必須為空，測試不可
+  修改或新增追蹤中的檔案）→ `npm run lint` → `npm run build`
+  → `npx --no-install cap copy ios && npx --no-install cap copy android`
+  → `npm run verify:wrapper`。
+- `e2e`（timeout 30 分鐘）：`npm ci`
+  → `npx playwright install --with-deps chromium webkit`
+  → `npm run build` → 全部 Playwright 測試
+  （`npm run test:e2e`，Chromium + WebKit，CI workers 2、
+  `fullyParallel: false`、`retries: 0`）→ 工作區乾淨檢查；
+  失敗時上傳 `test-results/` artifact，保留 7 天。Ubuntu 24.04
+  runner 另有一步放寬 Chromium sandbox 需要的 user namespace 限制。
+
+CI 不跑原生測試。workers 2 的穩定性觀察見
+[e2e workers: 2 觀察台帳](docs/e2e-workers2-observation.md)。
 
 ## 目錄結構
 
@@ -72,7 +86,7 @@ tests/fable-nightly/  nightly dashboard 靜態資產（治理見 docs/test-artif
 scripts/           本機 authoring、內容匯入、原生建置／簽章驗證等工具
 android/ ios/      Capacitor 原生專案
 public/            PWA 圖示等靜態資產
-docs/              功能完成度矩陣、測試產物治理
+docs/              功能完成度矩陣、測試產物治理、e2e workers 觀察台帳
 ```
 
 ## 架構邊界
@@ -90,8 +104,9 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 
 1. 單元／元件：`npm test -- --run`（Vitest + Testing Library + jsdom）。
 2. 型別與 lint：`npm run typecheck`、`npm run lint`。
-3. E2E：先 `npx playwright install` 安裝瀏覽器，`npm run build` 後跑
-   `npm run test:e2e`。
+3. E2E：先 `npx playwright install chromium webkit` 安裝瀏覽器
+   （Linux 另加 `--with-deps`，與 CI 相同），`npm run build` 後跑
+   `npm run test:e2e`（本機 workers 1，CI workers 2）。
 4. 原生：`npm run test:ios`（Xcode 模擬器）／`npm run test:android`
    （Android SDK + 模擬器或實機），環境未備齊時不要宣稱通過。
 
