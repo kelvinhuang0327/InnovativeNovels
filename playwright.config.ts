@@ -13,7 +13,7 @@ const reader = {
 
 export default defineConfig({
   fullyParallel: false,
-  workers: 1,
+  workers: process.env.CI ? 2 : 1,
   forbidOnly: true,
   retries: 0,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
