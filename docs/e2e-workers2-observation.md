@@ -4,7 +4,8 @@ PR #37（`ci(e2e): run Playwright with 2 workers in CI`，2026-12-16 合併）
 把 Playwright 設定改為 CI `workers: 2`、本機 `workers: 1`
 （`workers: process.env.CI ? 2 : 1`，`fullyParallel: false`、`retries: 0`
 維持不變）。本台帳從 #37 起連續觀察 5 支有跑 `e2e` job 的 PR，
-判定 2 workers 是否穩定。
+判定 2 workers 是否穩定。首跑失敗的分類（F1–F6）與處置見
+[flake 分類規則](e2e-flake-classification.md)。
 
 ## 判定規則
 

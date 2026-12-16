@@ -63,7 +63,10 @@ commit 時會取消同分支進行中的舊 run）有兩個 job：
   runner 另有一步放寬 Chromium sandbox 需要的 user namespace 限制。
 
 CI 不跑原生測試。workers 2 的穩定性觀察見
-[e2e workers: 2 觀察台帳](docs/e2e-workers2-observation.md)。
+[e2e workers: 2 觀察台帳](docs/e2e-workers2-observation.md)，
+首跑失敗的分類與處置見 [e2e flake 分類規則](docs/e2e-flake-classification.md)。
+Capacitor 9 尚未遷移，前置條件與 Mac 步驟見
+[Capacitor 9 遷移前置清單](docs/capacitor-9-migration-checklist.md)。
 
 ## 目錄結構
 
@@ -86,7 +89,8 @@ tests/fable-nightly/  nightly dashboard 靜態資產（治理見 docs/test-artif
 scripts/           本機 authoring、內容匯入、原生建置／簽章驗證等工具
 android/ ios/      Capacitor 原生專案
 public/            PWA 圖示等靜態資產
-docs/              功能完成度矩陣、測試產物治理、e2e workers 觀察台帳
+docs/              功能完成度矩陣、測試產物治理、e2e workers 觀察台帳、
+                  flake 分類規則、Capacitor 9 遷移前置清單
 ```
 
 ## 架構邊界
