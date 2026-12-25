@@ -1,0 +1,29 @@
+name: Weekly dependency audit
+
+# Turns a newly published high/critical advisory against the locked
+# dependencies into a red run, without waiting for a code change.
+"on":
+  schedule:
+    - cron: "0 1 * * 1" # Monday 09:00 Asia/Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    name: npm audit (high and above)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Reads package-lock.json only; nothing is installed.
+      - name: npm audit
+        run: npm audit --package-lock-only --audit-level=high
