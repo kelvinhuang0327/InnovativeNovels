@@ -29,3 +29,63 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   readingMode: 'continuous',
   theme: 'light',
 }
+
+const FONT_SCALES = [
+  'small',
+  'medium',
+  'large',
+  'extra-large',
+] as const satisfies readonly FontScale[]
+const LINE_SPACINGS = [
+  'compact',
+  'comfortable',
+  'spacious',
+] as const satisfies readonly LineSpacing[]
+const THEMES = [
+  'light',
+  'sepia',
+  'dark',
+] as const satisfies readonly ReaderTheme[]
+
+function oneOf<Value extends string>(
+  allowed: readonly Value[],
+  value: unknown,
+  fallback: Value,
+): Value {
+  return allowed.find((candidate) => candidate === value) ?? fallback
+}
+
+/**
+ * Reads stored preferences. An unknown choice falls back to its own default;
+ * a record without the three original fields is not a preferences record.
+ */
+export function normalizeReaderPreferences(
+  value: Readonly<Record<string, unknown>>,
+): ReaderPreferences | undefined {
+  if (
+    typeof value.fontScale !== 'string' ||
+    typeof value.lineSpacing !== 'string' ||
+    typeof value.theme !== 'string'
+  ) {
+    return undefined
+  }
+
+  const defaults = DEFAULT_READER_PREFERENCES
+
+  return {
+    fontFamily: oneOf(READER_FONT_FAMILIES, value.fontFamily, defaults.fontFamily),
+    fontScale: oneOf(FONT_SCALES, value.fontScale, defaults.fontScale),
+    letterSpacing: oneOf(
+      READER_LETTER_SPACINGS,
+      value.letterSpacing,
+      defaults.letterSpacing,
+    ),
+    lineSpacing: oneOf(LINE_SPACINGS, value.lineSpacing, defaults.lineSpacing),
+    readingMode: oneOf(
+      READER_READING_MODES,
+      value.readingMode,
+      defaults.readingMode,
+    ),
+    theme: oneOf(THEMES, value.theme, defaults.theme),
+  }
+}

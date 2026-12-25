@@ -115,6 +115,65 @@ function findReadableChapter(
   return chapter
 }
 
+export type ReadingTarget =
+  | {
+      readonly status: 'readable'
+      readonly book: ContentBook
+      readonly chapter?: Chapter
+    }
+  | {
+      readonly status:
+        | 'missing-book'
+        | 'missing-chapter'
+        | 'closed-chapter'
+        | 'invalid-position'
+      readonly book?: ContentBook
+      readonly chapter?: Chapter
+    }
+
+/**
+ * Whether saved reading data still points at something the reader may open:
+ * a book, one of its chapters, or an exact position inside that chapter.
+ */
+export function resolveReadingTarget(
+  contentRepository: ContentRepository,
+  bookId: string,
+  chapterId?: string,
+  position?: ReadingPosition,
+): ReadingTarget {
+  const book = contentRepository.getBook(bookId)
+
+  if (!book) {
+    return { status: 'missing-book' }
+  }
+
+  if (chapterId === undefined) {
+    return { status: 'readable', book }
+  }
+
+  const chapter = findReadableChapter(book, chapterId)
+
+  if (!chapter) {
+    const closed = book.chapters.find((candidate) => candidate.id === chapterId)
+    return closed
+      ? { status: 'closed-chapter', book, chapter: closed }
+      : { status: 'missing-chapter', book }
+  }
+
+  if (position) {
+    const prose = contentRepository.getChapterProse(chapter.id)
+
+    if (
+      !isValidProse(prose) ||
+      !isValidReadingPosition(position, chapter, prose.length)
+    ) {
+      return { status: 'invalid-position', book, chapter }
+    }
+  }
+
+  return { status: 'readable', book, chapter }
+}
+
 export function resolveStartOrContinue(
   contentRepository: ContentRepository,
   readingStateRepository: ReadingStateRepository,
@@ -266,22 +325,16 @@ export function listContinueReading(
       continue
     }
 
-    const chapter = findReadableChapter(book, saved.chapterId)
+    const target = resolveReadingTarget(
+      contentRepository,
+      saved.bookId,
+      saved.chapterId,
+      saved,
+    )
 
-    if (!chapter) {
-      continue
+    if (target.status === 'readable' && target.chapter) {
+      entries.push({ book, chapter: target.chapter, position: saved })
     }
-
-    const prose = contentRepository.getChapterProse(chapter.id)
-
-    if (
-      !isValidProse(prose) ||
-      !isValidReadingPosition(saved, chapter, prose.length)
-    ) {
-      continue
-    }
-
-    entries.push({ book, chapter, position: saved })
   }
 
   return entries

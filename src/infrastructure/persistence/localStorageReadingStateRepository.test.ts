@@ -116,7 +116,52 @@ describe('LocalStorageReadingStateRepository', () => {
       bookId: 'book-1',
       chapterId: 'chapter-2',
       chapterProgress: 0.5,
+      updatedAt: expect.any(String),
     })
+  })
+
+  it('stamps a position when it changes, not when it is saved again unchanged', () => {
+    let time = '2026-12-01T00:00:00.000Z'
+    const repository = new LocalStorageReadingStateRepository(
+      window.localStorage,
+      () => new Date(time),
+    )
+    const savedAt = (chapterProgress: number, now: string) => {
+      time = now
+      repository.save({
+        bookId: bookId('book-1'),
+        chapterId: chapterId('chapter-2'),
+        paragraphIndex: 0,
+        chapterProgress,
+      })
+      return JSON.parse(
+        window.localStorage.getItem(READING_STATE_STORAGE_KEY) ?? '',
+      ).positions['book-1'].updatedAt
+    }
+
+    expect(savedAt(0.2, '2026-12-01T00:00:00.000Z')).toBe('2026-12-01T00:00:00.000Z')
+    expect(savedAt(0.2, '2026-12-02T00:00:00.000Z')).toBe('2026-12-01T00:00:00.000Z')
+    expect(savedAt(0.6, '2026-12-03T00:00:00.000Z')).toBe('2026-12-03T00:00:00.000Z')
+  })
+
+  it('leaves a position saved before timestamps existed without one until it changes', () => {
+    window.localStorage.setItem(
+      READING_STATE_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        positions: {
+          'book-1': { bookId: 'book-1', chapterId: 'chapter-2', chapterProgress: 0.2 },
+        },
+      }),
+    )
+    const repository = new LocalStorageReadingStateRepository(window.localStorage)
+
+    repository.save(repository.load('book-1')!)
+
+    expect(
+      JSON.parse(window.localStorage.getItem(READING_STATE_STORAGE_KEY) ?? '')
+        .positions['book-1'],
+    ).not.toHaveProperty('updatedAt')
   })
 
   describe('schemaVersion 2 chapterProgress', () => {

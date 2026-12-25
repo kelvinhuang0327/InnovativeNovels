@@ -4,6 +4,7 @@ import authoringSource from '../features/authoring/AuthoringPreviewScreen.tsx?ra
 import bookDetailSource from '../features/book-detail/BookDetailScreen.tsx?raw'
 import catalogSource from '../features/catalog/CatalogScreen.tsx?raw'
 import continueReadingShelfSource from '../features/library/ContinueReadingShelf.tsx?raw'
+import readingBackupPanelSource from '../features/library/ReadingBackupPanel.tsx?raw'
 import librarySource from '../features/library/LibraryScreen.tsx?raw'
 import pwaControlsSource from '../features/pwa/PwaControls.tsx?raw'
 import bookmarksModalSource from '../features/reader/ChapterBookmarksModal.tsx?raw'
@@ -22,6 +23,7 @@ const featureFiles = [
   ['TableOfContentsModal.tsx', tocModalSource],
   ['ContinueReadingShelf.tsx', continueReadingShelfSource],
   ['LibraryScreen.tsx', librarySource],
+  ['ReadingBackupPanel.tsx', readingBackupPanelSource],
   ['AuthoringPreviewScreen.tsx', authoringSource],
   ['PwaControls.tsx', pwaControlsSource],
 ]

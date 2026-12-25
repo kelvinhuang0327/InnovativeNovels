@@ -1209,6 +1209,43 @@ button:focus-visible {
   font-size: 0.86rem;
 }
 
+.reading-backup-preview {
+  min-width: 0;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--library-line);
+  border-radius: 1.25rem;
+  background: var(--library-paper);
+  overflow-wrap: anywhere;
+}
+
+.reading-backup-preview h3 {
+  margin: 0;
+}
+
+.reading-backup-preview table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.reading-backup-preview th,
+.reading-backup-preview td {
+  padding: 0.4rem 0.25rem;
+  border-bottom: 1px solid var(--library-line);
+  text-align: right;
+}
+
+.reading-backup-preview th:first-child {
+  text-align: left;
+}
+
+.reading-backup-skipped {
+  max-height: 16rem;
+  padding-left: 1.25rem;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
 /* Bookstore discovery refresh */
 .bookstore-screen {
   --bookstore-ink: #2b221a;

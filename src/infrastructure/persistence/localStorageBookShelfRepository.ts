@@ -50,6 +50,13 @@ function parseBookShelfEnvelope(
   }
 }
 
+export function serializeBookShelf(bookIds: readonly string[]): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    bookIds,
+  } satisfies BookShelfEnvelope)
+}
+
 export class LocalStorageBookShelfRepository implements BookShelfRepository {
   private readonly storage: Storage
 
@@ -98,11 +105,6 @@ export class LocalStorageBookShelfRepository implements BookShelfRepository {
   }
 
   private save(bookIds: readonly string[]): void {
-    const envelope: BookShelfEnvelope = {
-      schemaVersion: 1,
-      bookIds,
-    }
-
-    this.storage.setItem(BOOK_SHELF_STORAGE_KEY, JSON.stringify(envelope))
+    this.storage.setItem(BOOK_SHELF_STORAGE_KEY, serializeBookShelf(bookIds))
   }
 }

@@ -11,8 +11,16 @@ interface StoredChapterReadingNote {
   readonly content: string
 }
 
-function noteStorageKey(bookIdValue: string, chapterIdValue: string): string {
+export function chapterReadingNoteStorageKey(bookIdValue: string, chapterIdValue: string): string {
   return `${CHAPTER_READING_NOTES_STORAGE_KEY_PREFIX}${encodeURIComponent(bookIdValue)}:${encodeURIComponent(chapterIdValue)}`
+}
+
+export function serializeChapterReadingNote(note: ChapterReadingNote): string {
+  return JSON.stringify({
+    bookId: note.bookId,
+    chapterId: note.chapterId,
+    content: note.content,
+  } satisfies StoredChapterReadingNote)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,7 +75,7 @@ export class LocalStorageChapterReadingNotesRepository
   load(targetBookId: string, targetChapterId: string): ChapterReadingNote | undefined {
     try {
       return parseChapterReadingNote(
-        this.storage.getItem(noteStorageKey(targetBookId, targetChapterId)),
+        this.storage.getItem(chapterReadingNoteStorageKey(targetBookId, targetChapterId)),
         targetBookId,
         targetChapterId,
       )
@@ -117,7 +125,7 @@ export class LocalStorageChapterReadingNotesRepository
           requestedChapterId,
         )
 
-        if (note && key === noteStorageKey(note.bookId, note.chapterId)) {
+        if (note && key === chapterReadingNoteStorageKey(note.bookId, note.chapterId)) {
           notes.push(note)
         }
       } catch {
@@ -134,16 +142,10 @@ export class LocalStorageChapterReadingNotesRepository
       return
     }
 
-    const storedNote: StoredChapterReadingNote = {
-      bookId: note.bookId,
-      chapterId: note.chapterId,
-      content: note.content,
-    }
-
     try {
       this.storage.setItem(
-        noteStorageKey(note.bookId, note.chapterId),
-        JSON.stringify(storedNote),
+        chapterReadingNoteStorageKey(note.bookId, note.chapterId),
+        serializeChapterReadingNote(note),
       )
     } catch {
       // Storage failures leave the chapter note unavailable.
@@ -152,7 +154,7 @@ export class LocalStorageChapterReadingNotesRepository
 
   remove(targetBookId: string, targetChapterId: string): void {
     try {
-      this.storage.removeItem(noteStorageKey(targetBookId, targetChapterId))
+      this.storage.removeItem(chapterReadingNoteStorageKey(targetBookId, targetChapterId))
     } catch {
       // Storage failures leave the existing chapter note unchanged.
     }
