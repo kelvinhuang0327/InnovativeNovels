@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && npm run validate:content && vite build && npm run check:bundle",
+    "build": "tsc -b && npm run validate:content && vite build && npm run check:bundle && npm run check:precache",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "check:precache": "node scripts/check-precache-manifest.mjs",
     "generate:pwa-assets": "pwa-assets-generator --preset minimal-2023 public/novel-mark.svg",
     "lint": "eslint .",
     "test": "vitest",
@@ -58,5 +59,10 @@
     "vite": "^8.4.4",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.12"
+    }
   }
 }
