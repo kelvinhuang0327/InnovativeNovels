@@ -1,8 +1,11 @@
-import type { RecentReadingRepository } from '../../application/library/recentReadingRepository'
+import {
+  MAX_RECENT_READING_BOOKS,
+  type RecentReadingRepository,
+} from '../../application/library/recentReadingRepository'
 
 export const RECENT_READING_STORAGE_KEY =
   'innovative-novels:recent-reading:v1'
-export const MAX_RECENT_READING_BOOKS = 20
+export { MAX_RECENT_READING_BOOKS }
 
 interface RecentReadingEnvelope {
   readonly schemaVersion: 1
@@ -53,6 +56,13 @@ function parseRecentReadingEnvelope(
   }
 }
 
+export function serializeRecentReading(bookIds: readonly string[]): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    bookIds,
+  } satisfies RecentReadingEnvelope)
+}
+
 export class LocalStorageRecentReadingRepository
   implements RecentReadingRepository
 {
@@ -92,11 +102,6 @@ export class LocalStorageRecentReadingRepository
   }
 
   private save(bookIds: readonly string[]): void {
-    const envelope: RecentReadingEnvelope = {
-      schemaVersion: 1,
-      bookIds,
-    }
-
-    this.storage.setItem(RECENT_READING_STORAGE_KEY, JSON.stringify(envelope))
+    this.storage.setItem(RECENT_READING_STORAGE_KEY, serializeRecentReading(bookIds))
   }
 }

@@ -13,10 +13,14 @@ import {
   type RecentReadingEntry,
 } from '../../application/library/libraryUseCases'
 import { serializeReadingDataExport } from '../../application/reading/readingDataExport'
+import type { ReadingBackupService } from '../../application/reading/readingRestore'
 import { ContinueReadingShelf } from './ContinueReadingShelf'
+import { ReadingBackupPanel } from './ReadingBackupPanel'
 
 interface LibraryScreenProps {
   readonly textFileExportPort?: TextFileExportPort
+  readonly readingBackup?: ReadingBackupService
+  readonly onReadingDataRestored?: () => void
   readonly books: readonly ContentBook[]
   readonly bookmarks: readonly BookmarkEntry[]
   readonly notes: readonly ChapterReadingNoteEntry[]
@@ -151,6 +155,8 @@ function RecentReadingCard({
 
 export function LibraryScreen({
   textFileExportPort = defaultTextFileExportPort,
+  readingBackup,
+  onReadingDataRestored,
   books,
   bookmarks,
   notes,
@@ -575,6 +581,14 @@ export function LibraryScreen({
           </ul>
         )}
       </section>
+
+      {readingBackup && (
+        <ReadingBackupPanel
+          readingBackup={readingBackup}
+          textFileExportPort={textFileExportPort}
+          onRestored={onReadingDataRestored}
+        />
+      )}
     </section>
   )
 }

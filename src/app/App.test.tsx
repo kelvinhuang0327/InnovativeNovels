@@ -37,11 +37,13 @@ import {
   LocalStorageReaderPreferencesRepository,
   READER_PREFERENCES_STORAGE_KEY,
 } from '../infrastructure/persistence/localStorageReaderPreferencesRepository'
+import { LocalStorageReadingDataStore } from '../infrastructure/persistence/localStorageReadingDataStore'
 import { LocalStorageRecentReadingRepository } from '../infrastructure/persistence/localStorageRecentReadingRepository'
 import {
   LocalStorageReadingStateRepository,
   READING_STATE_STORAGE_KEY,
 } from '../infrastructure/persistence/localStorageReadingStateRepository'
+import { ResilientBrowserStorage } from '../infrastructure/persistence/resilientBrowserStorage'
 import App, { type AppDependencies } from './App'
 
 function createDependencies(): AppDependencies {
@@ -305,6 +307,7 @@ describe('Wave 1 core reading journey', () => {
           bookId: 'book-tide-city',
           chapterId: 'chapter-tide-letter',
           chapterProgress: 0,
+          updatedAt: expect.any(String),
         },
       },
     })
@@ -1012,6 +1015,7 @@ describe('Wave 4 Reader Table of Contents & Chapter Position Progress', () => {
           bookId: 'book-tide-city',
           chapterId: 'chapter-lighthouse-watch',
           chapterProgress: 0,
+          updatedAt: expect.any(String),
         },
       },
     })
@@ -3212,5 +3216,56 @@ describe('Default browser storage failure recovery', () => {
         Reflect.deleteProperty(window, 'localStorage')
       }
     }
+  })
+})
+
+describe('App reading backup', () => {
+  beforeEach(() => window.localStorage.clear())
+  afterEach(cleanup)
+
+  it('shows restored data and reader settings at once, without a reload', async () => {
+    const book = new StaticContentRepository().listBooks()[0]
+    const position = {
+      bookId: book.book.id,
+      chapterId: book.chapters[0].id,
+      paragraphIndex: 0,
+      chapterProgress: 0.4,
+    }
+    const backup = JSON.stringify({
+      format: 'innovative-novels.reading-backup',
+      version: 1,
+      data: {
+        bookshelf: [book.book.id],
+        progress: [position],
+        recentReading: [book.book.id],
+        bookmarks: [position],
+        notes: [{ ...position, content: '還原後看得到的筆記' }],
+        preferences: { fontScale: 'large', lineSpacing: 'spacious', theme: 'dark' },
+      },
+    })
+    render(
+      <App
+        dependencies={{
+          ...createDependencies(),
+          readingDataStore: new LocalStorageReadingDataStore(
+            new ResilientBrowserStorage(() => window.localStorage),
+          ),
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '我的書架' }))
+    expect(screen.getByText('還沒有章節書籤。')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('選擇閱讀資料備份檔'), {
+      target: { files: [new File([backup], 'backup.json')] },
+    })
+    fireEvent.click(await screen.findByRole('checkbox', { name: /閱讀設定覆蓋/ }))
+    fireEvent.click(screen.getByRole('button', { name: '確認還原' }))
+
+    expect(screen.getByText('還原後看得到的筆記')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '移出書架' })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: '繼續閱讀' })[0])
+    expect(screen.getByRole('region', { name: '閱讀器' })).toHaveAttribute('data-theme', 'dark')
+    expect(screen.getByRole('button', { name: '移除章節書籤' })).toBeInTheDocument()
   })
 })

@@ -1,6 +1,9 @@
 import type { ReadingStateRepository } from '../../application/reading/readingStateRepository'
 import { bookId, chapterId } from '../../domain/catalog/identifiers'
-import type { ReadingPosition } from '../../domain/reading/readingPosition'
+import type {
+  ReadingPosition,
+  TimedReadingPosition,
+} from '../../domain/reading/readingPosition'
 
 export const READING_STATE_STORAGE_KEY =
   'innovative-novels:reading-state:v1'
@@ -11,6 +14,8 @@ interface StoredPosition {
   readonly bookId: string
   readonly chapterId: string
   readonly chapterProgress: number
+  /** When this position last changed; absent on positions saved before the field existed. */
+  readonly updatedAt?: string
 }
 
 interface ReadingStateEnvelope {
@@ -71,6 +76,9 @@ function parseEnvelope(serialized: string | null): ReadingStateEnvelope | undefi
           schemaVersion === 2 && isValidChapterProgress(value.chapterProgress)
             ? value.chapterProgress
             : 0,
+        ...(typeof value.updatedAt === 'string'
+          ? { updatedAt: value.updatedAt }
+          : {}),
       }
     }
 
@@ -80,13 +88,47 @@ function parseEnvelope(serialized: string | null): ReadingStateEnvelope | undefi
   }
 }
 
+export function parseTimedReadingPositions(
+  serialized: string | null,
+): readonly TimedReadingPosition[] {
+  return Object.values(parseEnvelope(serialized)?.positions ?? {}).map(
+    (position) => ({
+      ...position,
+      bookId: bookId(position.bookId),
+      chapterId: chapterId(position.chapterId),
+      paragraphIndex: 0,
+    }),
+  )
+}
+
+export function serializeTimedReadingPositions(
+  positions: readonly TimedReadingPosition[],
+): string {
+  return JSON.stringify({
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    positions: Object.fromEntries(
+      positions.map((position) => [
+        position.bookId,
+        {
+          bookId: position.bookId,
+          chapterId: position.chapterId,
+          chapterProgress: position.chapterProgress,
+          updatedAt: position.updatedAt,
+        },
+      ]),
+    ),
+  } satisfies ReadingStateEnvelope)
+}
+
 export class LocalStorageReadingStateRepository
   implements ReadingStateRepository
 {
   private readonly storage: Storage
+  private readonly now: () => Date
 
-  constructor(storage: Storage) {
+  constructor(storage: Storage, now: () => Date = () => new Date()) {
     this.storage = storage
+    this.now = now
   }
 
   load(requestedBookId: string): ReadingPosition | undefined {
@@ -120,6 +162,13 @@ export class LocalStorageReadingStateRepository
       const chapterProgress = isValidChapterProgress(position.chapterProgress)
         ? position.chapterProgress
         : 0
+      const previous = current.positions[position.bookId]
+      // Reopening a book saves the same position again; that is not new progress.
+      const updatedAt =
+        previous?.chapterId === position.chapterId &&
+        previous.chapterProgress === chapterProgress
+          ? previous.updatedAt
+          : this.now().toISOString()
 
       this.storage.setItem(
         READING_STATE_STORAGE_KEY,
@@ -131,6 +180,7 @@ export class LocalStorageReadingStateRepository
               bookId: position.bookId,
               chapterId: position.chapterId,
               chapterProgress,
+              updatedAt,
             },
           },
         } satisfies ReadingStateEnvelope),

@@ -24,7 +24,10 @@ import {
   touchRecentReading,
 } from '../application/library/libraryUseCases'
 import type { BookShelfRepository } from '../application/library/bookShelfRepository'
-import type { RecentReadingRepository } from '../application/library/recentReadingRepository'
+import {
+  MAX_RECENT_READING_BOOKS,
+  type RecentReadingRepository,
+} from '../application/library/recentReadingRepository'
 import type { ChapterBookmarksRepository } from '../application/reading/chapterBookmarksRepository'
 import type { ChapterReadingNotesRepository } from '../application/reading/chapterReadingNotesRepository'
 import type { ReaderPreferencesRepository } from '../application/reading/readerPreferencesRepository'
@@ -52,6 +55,8 @@ import {
   type OpenedChapter,
 } from '../application/reading/readingUseCases'
 import type { ActiveReaderSessionRepository } from '../application/reading/activeReaderSessionRepository'
+import type { ReadingDataStore } from '../application/reading/readingDataStore'
+import { ReadingBackupService } from '../application/reading/readingRestore'
 import type { ReadingStateRepository } from '../application/reading/readingStateRepository'
 import type { PwaDependencies } from '../application/pwa/pwaPorts'
 import { usePwaController } from '../application/pwa/usePwaController'
@@ -81,6 +86,7 @@ import { LocalStorageBookShelfRepository } from '../infrastructure/persistence/l
 import { LocalStorageChapterBookmarksRepository } from '../infrastructure/persistence/localStorageChapterBookmarksRepository'
 import { LocalStorageChapterReadingNotesRepository } from '../infrastructure/persistence/localStorageChapterReadingNotesRepository'
 import { LocalStorageReaderPreferencesRepository } from '../infrastructure/persistence/localStorageReaderPreferencesRepository'
+import { LocalStorageReadingDataStore } from '../infrastructure/persistence/localStorageReadingDataStore'
 import { LocalStorageRecentReadingRepository } from '../infrastructure/persistence/localStorageRecentReadingRepository'
 import { LocalStorageReadingStateRepository } from '../infrastructure/persistence/localStorageReadingStateRepository'
 import { ResilientBrowserStorage } from '../infrastructure/persistence/resilientBrowserStorage'
@@ -96,6 +102,7 @@ export interface AppDependencies {
   readonly readerPreferencesRepository?: ReaderPreferencesRepository
   readonly chapterBookmarksRepository?: ChapterBookmarksRepository
   readonly chapterReadingNotesRepository?: ChapterReadingNotesRepository
+  readonly readingDataStore?: ReadingDataStore
   readonly activeReaderSessionRepository?: ActiveReaderSessionRepository
   readonly authoringGatewayClient?: AuthoringGatewayClient
   readonly authoringProjectRepository?: AuthoringProjectRepository
@@ -224,7 +231,7 @@ class MemoryRecentReadingRepository implements RecentReadingRepository {
     this.bookIds = [
       bookId,
       ...this.bookIds.filter((recentBookId) => recentBookId !== bookId),
-    ].slice(0, 20)
+    ].slice(0, MAX_RECENT_READING_BOOKS)
   }
 }
 
@@ -281,6 +288,7 @@ function createDefaultDependencies(): AppDependencies {
     ),
     chapterReadingNotesRepository:
       new LocalStorageChapterReadingNotesRepository(storage),
+    readingDataStore: new LocalStorageReadingDataStore(storage),
     activeReaderSessionRepository: new LocalStorageActiveReaderSessionRepository(
       storage,
     ),
@@ -427,6 +435,12 @@ function App({
       savedBookIds: [...bookShelfRepo.list()],
       recentBookIds: [...recentReadingRepo.list()],
     })
+  }
+
+  const handleReadingDataRestored = () => {
+    setPreferences(prefRepo.load())
+    refreshBookmarks()
+    refreshLibraryState()
   }
 
   const handleRemoveReadingNote = (bookId: string, chapterId: string) => {
@@ -672,6 +686,14 @@ function App({
           onRemoveReadingNote={handleRemoveReadingNote}
           onRemoveFromBookshelf={handleToggleBookshelf}
           recentReading={recentReading}
+          readingBackup={
+            dependencies.readingDataStore &&
+            new ReadingBackupService(
+              dependencies.readingDataStore,
+              dependencies.contentRepository,
+            )
+          }
+          onReadingDataRestored={handleReadingDataRestored}
         />
       )}
 
