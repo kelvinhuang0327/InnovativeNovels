@@ -6,3 +6,8 @@ export interface ReadingPosition {
   readonly paragraphIndex: number
   readonly chapterProgress: number
 }
+
+/** A saved position with the time it last changed, when that is known. */
+export interface TimedReadingPosition extends ReadingPosition {
+  readonly updatedAt?: string
+}

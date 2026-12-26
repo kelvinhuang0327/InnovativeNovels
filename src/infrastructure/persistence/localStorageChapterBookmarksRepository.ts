@@ -83,6 +83,20 @@ function parseBookmarksEnvelope(
   }
 }
 
+export function serializeChapterBookmarks(
+  bookmarks: readonly ChapterBookmark[],
+): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    bookmarks: bookmarks.map((b) => ({
+      bookId: b.bookId,
+      chapterId: b.chapterId,
+      paragraphIndex: b.paragraphIndex,
+      chapterProgress: b.chapterProgress,
+    })),
+  } satisfies ChapterBookmarksEnvelope)
+}
+
 export class LocalStorageChapterBookmarksRepository
   implements ChapterBookmarksRepository
 {
@@ -160,19 +174,9 @@ export class LocalStorageChapterBookmarksRepository
   }
 
   private saveList(bookmarks: readonly ChapterBookmark[]): void {
-    const envelope: ChapterBookmarksEnvelope = {
-      schemaVersion: 1,
-      bookmarks: bookmarks.map((b) => ({
-        bookId: b.bookId,
-        chapterId: b.chapterId,
-        paragraphIndex: b.paragraphIndex,
-        chapterProgress: b.chapterProgress,
-      })),
-    }
-
     this.storage.setItem(
       CHAPTER_BOOKMARKS_STORAGE_KEY,
-      JSON.stringify(envelope),
+      serializeChapterBookmarks(bookmarks),
     )
   }
 }
