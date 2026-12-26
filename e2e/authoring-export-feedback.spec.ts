@@ -108,7 +108,7 @@ for (const target of ['draft', 'project'] as const) {
     test(`${target} ${mode}: one nearby result remains visible with long content`, async ({ page }, testInfo) => {
       const original = await openAuthoring(page, mode)
       const group = page.getByRole('group', { name: target === 'draft' ? '草稿檔案匯出' : '專案檔案匯出' })
-      const button = group.getByRole('button', { name: target === 'draft' ? '匯出草稿 JSON' : 'Export Current Project' })
+      const button = group.getByRole('button', { name: target === 'draft' ? '匯出草稿 JSON' : '匯出目前專案' })
       await button.scrollIntoViewIfNeeded()
       const beforeExport = await button.evaluate((element) => {
         const rect = element.getBoundingClientRect()
@@ -161,13 +161,13 @@ for (const target of ['draft', 'project'] as const) {
 
 test('a late response stays isolated from the new active project and its content', async ({ page }, testInfo) => {
   const original = JSON.parse((await openAuthoring(page, 'pending')) ?? '{}')
-  await page.getByRole('button', { name: 'Export Current Project' }).click()
+  await page.getByRole('button', { name: '匯出目前專案' }).click()
   await expect(page.getByRole('button', { name: '匯出草稿 JSON' })).toBeDisabled()
-  await page.getByLabel('Current Project').selectOption('synthetic-b')
+  await page.getByLabel('目前專案').selectOption('synthetic-b')
   await expect(page.getByLabel('草稿標題')).toHaveValue('合成草稿 B')
   const beforeCompletion = await page.evaluate(() => scrollY)
   await page.evaluate(() => (window as unknown as { __exportFeedbackMock: MockControl }).__exportFeedbackMock.complete?.())
-  await expect(page.getByRole('button', { name: 'Export Current Project' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '匯出目前專案' })).toBeEnabled()
   await expect(page.locator('.authoring-file-export-feedback')).toHaveCount(0)
   await expect(page.getByLabel('草稿標題')).toHaveValue('合成草稿 B')
   expect(Math.abs(await page.evaluate(() => scrollY) - beforeCompletion)).toBeLessThanOrEqual(1)

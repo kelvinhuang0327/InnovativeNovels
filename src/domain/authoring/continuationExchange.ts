@@ -60,7 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function unsupportedFieldErrors(
+export function unsupportedFieldErrors(
   value: Record<string, unknown>,
   allowedFields: ReadonlySet<string>,
   pathPrefix: string,
@@ -69,12 +69,12 @@ function unsupportedFieldErrors(
     .filter((key) => !allowedFields.has(key))
     .map((key) => ({
       code: 'UNSUPPORTED_FIELD',
-      message: `不支援欄位：${pathPrefix}.${key}。Continuation JSON 只能提出新的 Draft 章節，不得包含書籍識別、發佈或存取欄位。`,
+      message: `不支援欄位：${pathPrefix}.${key}。這份 JSON 只能包含草稿章節，不得包含書籍識別、發布或存取欄位。`,
       path: `${pathPrefix}.${key}`,
     }))
 }
 
-function parseChapter(
+export function parseExchangeChapter(
   value: unknown,
   index: number,
 ): {
@@ -100,7 +100,7 @@ function parseChapter(
   const prose = value.prose
   const metadata = value.metadata === undefined ? undefined : parseChapterContinuityMetadata(value.metadata)
   if (value.metadata !== undefined && metadata === undefined) {
-    errors.push({ code: 'CHAPTER_METADATA_INVALID', message: `${path}.metadata 必須符合有界的章節觀察欄位；不得包含發佈或存取設定。`, path: `${path}.metadata` })
+    errors.push({ code: 'CHAPTER_METADATA_INVALID', message: `${path}.metadata 必須符合章節觀察資料的欄位與長度限制；不得包含發布或存取設定。`, path: `${path}.metadata` })
   }
 
   if (!Number.isInteger(sequence) || (sequence as number) < 1) {
@@ -169,7 +169,7 @@ export function parseContinuationExchange(
         ...errors,
         {
           code: 'INVALID_JSON',
-          message: 'JSON 語法無效。請貼上 raw JSON object only，不要加入說明文字或 Markdown code fence。',
+          message: 'JSON 語法無效。請只貼上純 JSON 物件，不要加入說明文字或 Markdown 程式碼框。',
         },
       ],
     }
@@ -182,7 +182,7 @@ export function parseContinuationExchange(
         ...errors,
         {
           code: 'ROOT_OBJECT_REQUIRED',
-          message: 'Continuation Agent 回應的根內容必須是 JSON 物件。',
+          message: 'AI 續寫回應的最外層必須是 JSON 物件。',
           path: '$',
         },
       ],
@@ -201,7 +201,7 @@ export function parseContinuationExchange(
   } else if (chapters.length !== options.requestedChapterCount) {
     errors.push({
       code: 'CHAPTER_COUNT_MISMATCH',
-      message: `Continuation 必須剛好回傳 ${options.requestedChapterCount} 個新章節，目前收到 ${chapters.length} 個。`,
+      message: `續寫必須剛好回傳 ${options.requestedChapterCount} 個新章節，目前收到 ${chapters.length} 個。`,
       path: '$.chapters',
     })
   }
@@ -209,7 +209,7 @@ export function parseContinuationExchange(
   const parsedChapters: ContinuationExchangeChapter[] = []
   if (Array.isArray(chapters)) {
     chapters.forEach((chapter, index) => {
-      const parsedChapter = parseChapter(chapter, index)
+      const parsedChapter = parseExchangeChapter(chapter, index)
       errors.push(...parsedChapter.errors)
       if (parsedChapter.chapter) {
         parsedChapters.push(parsedChapter.chapter)
@@ -222,7 +222,7 @@ export function parseContinuationExchange(
     if (seenSequences.has(chapter.sequence)) {
       errors.push({
         code: 'DUPLICATE_SEQUENCE',
-        message: `章節 sequence ${chapter.sequence} 重複，不能附加到目前 Draft。`,
+        message: `章號（sequence）${chapter.sequence} 重複，不能附加到目前草稿。`,
         path: '$.chapters.sequence',
       })
     }
@@ -250,7 +250,7 @@ export function parseContinuationExchange(
       if (sequence !== expectedSequence) {
         errors.push({
           code: 'SEQUENCE_GAP',
-          message: `續寫章節 sequence 必須從 ${options.expectedStartSequence} 開始連續排列；目前缺少 ${expectedSequence}。`,
+          message: `續寫章號（sequence）必須從 ${options.expectedStartSequence} 開始連續排列；目前缺少 ${expectedSequence}。`,
           path: '$.chapters.sequence',
         })
       }

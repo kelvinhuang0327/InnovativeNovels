@@ -1111,7 +1111,7 @@ describe('AI Authoring Core V1 isolation', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
 
-    expect(await screen.findByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
+    expect(await screen.findByText('草稿／尚未發布')).toBeInTheDocument()
     expect(screen.getByText('第 1 章：第1章：火種')).toBeInTheDocument()
     expect(contentRepository.listBooks()).toHaveLength(13)
     expect(
@@ -1159,15 +1159,15 @@ describe('AI Authoring Core V1 isolation', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '開啟創作預覽' }))
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
 
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
-    expect(screen.getByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
+    expect(screen.getByText('草稿／尚未發布')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('草稿標題'), {
       target: { value: '潮汐檔案（本地編輯）' },
@@ -1175,7 +1175,7 @@ describe('AI Authoring Core V1 isolation', () => {
     fireEvent.change(screen.getAllByLabelText('章節正文')[0], {
       target: { value: '本地編輯的第一章正文。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Chapter' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增章節' }))
     fireEvent.change(screen.getAllByLabelText('章節標題')[3], {
       target: { value: '本地新增章節' },
     })
@@ -1184,12 +1184,12 @@ describe('AI Authoring Core V1 isolation', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '上移第 4 章' }))
     fireEvent.click(screen.getByRole('button', { name: '移除第 2 章' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 JSON' }))
 
     const exported = JSON.parse(
       (screen.getByRole('textbox', {
-        name: 'Draft JSON Export',
+        name: '草稿 JSON 匯出',
       }) as HTMLTextAreaElement).value,
     ) as Record<string, unknown>
     expect(exported).not.toHaveProperty('status')

@@ -10,6 +10,7 @@ import {
   type StoryBibleSection,
   type StoryBibleV1,
 } from '../../domain/authoring/storyBible'
+import * as t from './authoringText'
 
 interface StoryBibleEditorProps {
   readonly storyBible: StoryBibleV1
@@ -21,26 +22,22 @@ type ListSection = Exclude<StoryBibleSection, 'characters'>
 const LIST_SECTIONS: readonly {
   readonly section: ListSection
   readonly title: string
-  readonly itemLabel: string
   readonly inputLabel: string
 }[] = [
   {
     section: 'worldRules',
-    title: 'World Rules',
-    itemLabel: 'world rule',
-    inputLabel: 'World rule text',
+    title: t.worldRules,
+    inputLabel: t.worldRuleText,
   },
   {
     section: 'openThreads',
-    title: 'Open Threads',
-    itemLabel: 'open thread',
-    inputLabel: 'Open thread text',
+    title: t.openThreads,
+    inputLabel: t.openThreadText,
   },
   {
     section: 'styleNotes',
-    title: 'Style Notes',
-    itemLabel: 'style note',
-    inputLabel: 'Style note text',
+    title: t.styleNotes,
+    inputLabel: t.styleNoteText,
   },
 ]
 
@@ -109,9 +106,9 @@ export function StoryBibleEditor({
   return (
     <section aria-labelledby="story-bible-heading" className="agent-exchange-panel story-bible-panel">
       <div>
-        <h2 id="story-bible-heading">Story Bible</h2>
+        <h2 id="story-bible-heading">{t.storyBibleHeading}</h2>
         <p>
-          只保存本次 Authoring Session 的人工 canon 筆記；不會成為 Draft 正文或 production metadata。
+          {t.storyBibleHint}
         </p>
       </div>
 
@@ -123,23 +120,23 @@ export function StoryBibleEditor({
 
       <section aria-labelledby="story-bible-characters-heading" className="story-bible-section">
         <div className="draft-section-heading">
-          <h3 id="story-bible-characters-heading">Characters</h3>
+          <h3 id="story-bible-characters-heading">{t.characters}</h3>
           <span>{storyBible.characters.length}/{STORY_BIBLE_LIMITS.characters}</span>
         </div>
         <form className="story-bible-add-form" onSubmit={handleAddCharacter}>
           <label className="authoring-field" htmlFor="story-bible-new-character-name">
-            Character name
+            {t.characterName}
             <input
-              aria-label="New Character name"
+              aria-label={t.newCharacterName}
               id="story-bible-new-character-name"
               onChange={(event) => setCharacterName(event.target.value)}
               value={characterName}
             />
           </label>
           <label className="authoring-field" htmlFor="story-bible-new-character-notes">
-            Character notes
+            {t.characterNotes}
             <textarea
-              aria-label="New Character notes"
+              aria-label={t.newCharacterNotes}
               id="story-bible-new-character-notes"
               onChange={(event) => setCharacterNotes(event.target.value)}
               value={characterNotes}
@@ -149,12 +146,12 @@ export function StoryBibleEditor({
             disabled={storyBible.characters.length >= STORY_BIBLE_LIMITS.characters}
             type="submit"
           >
-            Add Character
+            {t.addCharacter}
           </button>
         </form>
         {storyBible.characters.length >= STORY_BIBLE_LIMITS.characters && (
           <p className="authoring-quality-status" role="status">
-            Characters 已達上限，請先移除既有項目。
+            {t.charactersFull}
           </p>
         )}
         {storyBible.characters.length > 0 && (
@@ -162,7 +159,7 @@ export function StoryBibleEditor({
             {storyBible.characters.map((character, index) => (
               <li className="story-bible-item" key={`${character.name}-${index}`}>
                 <label className="authoring-field" htmlFor={`story-bible-character-name-${index}`}>
-                  Character name
+                  {t.characterName}
                   <input
                     id={`story-bible-character-name-${index}`}
                     onChange={(event) =>
@@ -172,7 +169,7 @@ export function StoryBibleEditor({
                   />
                 </label>
                 <label className="authoring-field" htmlFor={`story-bible-character-notes-${index}`}>
-                  Character notes
+                  {t.characterNotes}
                   <textarea
                     id={`story-bible-character-notes-${index}`}
                     onChange={(event) =>
@@ -182,11 +179,11 @@ export function StoryBibleEditor({
                   />
                 </label>
                 <button
-                  aria-label={`Remove character ${index + 1}`}
+                  aria-label={t.removeCharacterAt(index + 1)}
                   onClick={() => onChange(removeStoryBibleCharacter(storyBible, index))}
                   type="button"
                 >
-                  Remove Character
+                  {t.removeCharacter}
                 </button>
               </li>
             ))}
@@ -194,7 +191,7 @@ export function StoryBibleEditor({
         )}
       </section>
 
-      {LIST_SECTIONS.map(({ section, title, itemLabel, inputLabel }) => {
+      {LIST_SECTIONS.map(({ section, title, inputLabel }) => {
         const items = storyBible[section]
         const limit = STORY_BIBLE_LIMITS[section]
         return (
@@ -214,7 +211,7 @@ export function StoryBibleEditor({
               <label className="authoring-field" htmlFor={`story-bible-new-${section}`}>
                 {inputLabel}
                 <input
-                  aria-label={`New ${inputLabel}`}
+                  aria-label={t.newItem(inputLabel)}
                   id={`story-bible-new-${section}`}
                   onChange={(event) =>
                     setNewItems((current) => ({
@@ -226,12 +223,12 @@ export function StoryBibleEditor({
                 />
               </label>
               <button disabled={items.length >= limit} type="submit">
-                Add {itemLabel}
+                {t.addItem(title)}
               </button>
             </form>
             {items.length >= limit && (
               <p className="authoring-quality-status" role="status">
-                {title} 已達上限，請先移除既有項目。
+                {t.sectionFull(title)}
               </p>
             )}
             {items.length > 0 && (
@@ -249,11 +246,11 @@ export function StoryBibleEditor({
                       />
                     </label>
                     <button
-                      aria-label={`Remove ${itemLabel} ${index + 1}`}
+                      aria-label={t.removeItemAt(title, index + 1)}
                       onClick={() => onChange(removeStoryBibleTextItem(storyBible, section, index))}
                       type="button"
                     >
-                      Remove {itemLabel}
+                      {t.removeItem(title)}
                     </button>
                   </li>
                 ))}

@@ -9,7 +9,7 @@ export class BrowserClipboardAdapter implements ClipboardPort {
 
   async writeText(text: string): Promise<void> {
     if (!this.clipboard) {
-      throw new Error('Clipboard API unavailable.')
+      throw new Error('這個環境無法使用剪貼簿。')
     }
 
     await this.clipboard.writeText(text)

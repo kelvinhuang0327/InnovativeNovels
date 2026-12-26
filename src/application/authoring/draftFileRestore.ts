@@ -20,7 +20,7 @@ export function prepareDraftFileRestore(raw: string): DraftFileRestorePreparatio
   try {
     document = JSON.parse(raw)
   } catch {
-    return { kind: 'error', message: 'The selected file is not valid JSON.' }
+    return { kind: 'error', message: '選擇的檔案不是有效的 JSON。' }
   }
   if (typeof document !== 'object' || document === null || Array.isArray(document)) {
     return { kind: 'portable' }

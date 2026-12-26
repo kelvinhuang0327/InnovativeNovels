@@ -49,19 +49,19 @@ async function rawStore(page: Page) {
 }
 
 async function selectJson(page: Page, raw: string) {
-  await page.getByLabel('Import Project file').setInputFiles({ name: 'synthetic-draft.json', mimeType: 'application/json', buffer: Buffer.from(raw) })
+  await page.getByLabel('匯入專案檔案').setInputFiles({ name: 'synthetic-draft.json', mimeType: 'application/json', buffer: Buffer.from(raw) })
 }
 
 async function expectProtected(page: Page, before: string | null) {
   expect(await rawStore(page)).toBe(before)
-  await expect(page.getByLabel('Current Project')).toHaveValue('synthetic-a')
+  await expect(page.getByLabel('目前專案')).toHaveValue('synthetic-a')
   await expect(page.getByLabel('草稿標題')).toHaveValue(titleA)
 }
 
 test('real Web JSON download restores through preview, cancellation, confirmation and reload', async ({ page }, testInfo) => {
   await openAuthoring(page)
-  await page.getByLabel('Current Project').selectOption('synthetic-b')
-  const expectedJson = await page.getByRole('textbox', { name: 'Draft JSON Export', exact: true }).inputValue()
+  await page.getByLabel('目前專案').selectOption('synthetic-b')
+  const expectedJson = await page.getByRole('textbox', { name: '草稿 JSON 匯出', exact: true }).inputValue()
   const exportButton = page.getByRole('button', { name: '匯出草稿 JSON' })
   await exportButton.scrollIntoViewIfNeeded()
   const beforeExport = await exportButton.evaluate((element) => {
@@ -86,9 +86,9 @@ test('real Web JSON download restores through preview, cancellation, confirmatio
   expect(downloaded).toBe(expectedJson)
   expect(downloaded).toBe(exportDraftJson(session(titleB).draft))
   await expect(page.getByRole('button', { name: '匯出草稿 JSON' })).toBeEnabled()
-  await page.getByLabel('Current Project').selectOption('synthetic-a')
+  await page.getByLabel('目前專案').selectOption('synthetic-a')
   const before = await rawStore(page)
-  await page.getByLabel('Import Project file').setInputFiles(exportedPath)
+  await page.getByLabel('匯入專案檔案').setInputFiles(exportedPath)
   const preview = page.getByRole('region', { name: '草稿 JSON 還原預覽' })
   await expect(preview).toBeVisible()
   await expectProtected(page, before)
@@ -103,10 +103,10 @@ test('real Web JSON download restores through preview, cancellation, confirmatio
   await preview.getByRole('button', { name: '取消匯入' }).click()
   await expect(preview).toHaveCount(0)
   await expectProtected(page, before)
-  await page.getByLabel('Import Project file').setInputFiles([])
+  await page.getByLabel('匯入專案檔案').setInputFiles([])
   await expectProtected(page, before)
 
-  await page.getByLabel('Import Project file').setInputFiles(exportedPath)
+  await page.getByLabel('匯入專案檔案').setInputFiles(exportedPath)
   await expect(preview).toBeVisible()
   await preview.getByRole('button', { name: '確認另存新專案' }).click()
   await expect(preview).toHaveCount(0)
@@ -117,11 +117,11 @@ test('real Web JSON download restores through preview, cancellation, confirmatio
   expect(restored.projects[2].projectId).toBe(restored.activeProjectId)
   expect(restored.projects[2].session.targetPublishedBookId).toBeUndefined()
   await expect(page.getByLabel('草稿標題')).toHaveValue(titleB)
-  await expect(page.getByRole('textbox', { name: 'Draft JSON Export', exact: true })).toHaveValue(downloaded)
+  await expect(page.getByRole('textbox', { name: '草稿 JSON 匯出', exact: true })).toHaveValue(downloaded)
   await page.reload()
   await page.getByRole('button', { name: '開啟創作預覽' }).click()
-  await expect(page.getByLabel('Current Project')).toHaveValue(restored.activeProjectId)
-  await expect(page.getByRole('textbox', { name: 'Draft JSON Export', exact: true })).toHaveValue(downloaded)
+  await expect(page.getByLabel('目前專案')).toHaveValue(restored.activeProjectId)
+  await expect(page.getByRole('textbox', { name: '草稿 JSON 匯出', exact: true })).toHaveValue(downloaded)
   expect(JSON.parse((await rawStore(page)) ?? '{}').projects).toEqual(restored.projects)
 })
 
@@ -130,7 +130,7 @@ test('bad JSON and quota denial preserve existing work; an explicit retry create
   const before = await rawStore(page)
   const goodJson = exportDraftJson(session(titleB).draft)
   const invalidFiles = [
-    { raw: '{', message: 'The selected file is not valid JSON.' },
+    { raw: '{', message: '選擇的檔案不是有效的 JSON。' },
     { raw: goodJson.replace('"title":', '"title":"duplicate", "title":'), message: 'JSON 含重複欄位' },
     { raw: JSON.stringify({ ...JSON.parse(goodJson), bookId: 'not-allowed' }), message: '不支援欄位' },
   ]
@@ -165,5 +165,5 @@ test('bad JSON and quota denial preserve existing work; an explicit retry create
   const restored = JSON.parse((await rawStore(page)) ?? '{}')
   expect(restored.projects).toHaveLength(3)
   expect(restored.projects.slice(0, 2)).toEqual(JSON.parse(before!).projects)
-  await expect(page.getByRole('textbox', { name: 'Draft JSON Export', exact: true })).toHaveValue(goodJson)
+  await expect(page.getByRole('textbox', { name: '草稿 JSON 匯出', exact: true })).toHaveValue(goodJson)
 })
