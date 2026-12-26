@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa'
 import { authoringGatewayVitePlugin } from './src/infrastructure/authoring/authoringGatewayVitePlugin.ts'
+import { catalogEntryVitePlugin } from './src/infrastructure/content/catalogEntryVitePlugin.ts'
 
 export const pwaOptions: Partial<VitePWAOptions> = {
   strategies: 'generateSW',
@@ -43,14 +44,19 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   },
   workbox: {
     cleanupOutdatedCaches: true,
-    globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+    globPatterns: ['**/*.{js,css,html,ico,json,png,svg,webmanifest}'],
     navigateFallback: 'index.html',
     runtimeCaching: [],
   },
 }
 
 export default defineConfig({
-  plugins: [react(), authoringGatewayVitePlugin(), VitePWA(pwaOptions)],
+  plugins: [
+    react(),
+    authoringGatewayVitePlugin(),
+    catalogEntryVitePlugin(),
+    VitePWA(pwaOptions),
+  ],
   test: {
     exclude: [...configDefaults.exclude, 'e2e/**', 'tests/e2e/**'],
     environment: 'jsdom',

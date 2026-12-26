@@ -294,6 +294,17 @@ button:focus-visible {
   margin-top: 2rem;
 }
 
+/* A load that ends at once must not flash a message. */
+.load-gate--pending {
+  animation: load-gate-appear 0.15s ease-out 0.25s both;
+}
+
+@keyframes load-gate-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Chapter-End Reading Momentum V1 */
 .chapter-end-surface {
   margin-top: 3.5rem;
