@@ -65,13 +65,30 @@ commit 時會取消同分支進行中的舊 run）有三個 job：
 - `android`（timeout 20 分鐘）：`npm ci` → `npm run build`
   → `npx --no-install cap sync android` → JVM 單元測試與 debug 版編譯
   （`cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug`，
-  JDK 21，不需要簽章金鑰）→ 工作區乾淨檢查。
+  JDK 21，不需要簽章金鑰）→ 檢查 APK 的版本、applicationId、minSdk
+  與每本書的檔案（`scripts/check-android-apk.mjs`）→ 工作區乾淨檢查
+  → 上傳測試版 APK，保留 7 天（安裝方式見下一節）。
 
 CI 不跑模擬器或實機上的原生測試。workers 2 的穩定性觀察見
 [e2e workers: 2 觀察台帳](docs/e2e-workers2-observation.md)，
 首跑失敗的分類與處置見 [e2e flake 分類規則](docs/e2e-flake-classification.md)。
 Capacitor 9 尚未遷移，前置條件與 Mac 步驟見
 [Capacitor 9 遷移前置清單](docs/capacitor-9-migration-checklist.md)。
+
+## 在 Android 手機安裝測試版
+
+1. **下載**：登入 GitHub，在 repo 的 Actions → CI 打開一次通過的執行，
+   從頁面下方的 Artifacts 下載
+   `innovative-novels-<版本>-<commit>-debug.apk`（保留 7 天，過期就
+   選較新的執行）。
+2. **安裝**：在手機上（Android 7.0 以上）打開這個 APK，依提示允許
+   瀏覽器或檔案管理員「安裝未知應用程式」。手機上已有另一個測試版而
+   裝不上時，先在書架按「備份閱讀資料」，移除舊的 App 再安裝，然後
+   按「還原閱讀資料」。移除 App 會刪掉手機裡的所有資料，作者頁的
+   草稿不在這份備份裡，要另外匯出。
+3. **和正式版的差別**：測試版用 debug 簽章，每次 CI 的簽章也可能不同，
+   所以不能直接升級成正式版，要先備份並移除。它只供自己測試，
+   不要拿去上架或公開散布。
 
 ## 目錄結構
 
@@ -127,7 +144,7 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 - 功能完成度未逐項驗收：請用
   [功能完成度矩陣](docs/feature-completion-matrix.md) 記錄證據後再更新本表。
 - `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
-- CI 只編譯 Android debug 版並跑 JVM 單元測試，不涵蓋 iOS 編譯、
+- CI 只編譯 Android debug 版、檢查 APK 內容並跑 JVM 單元測試，不涵蓋 iOS 編譯、
   iOS／Android 模擬器或實機測試與簽章／發行流程；這些仍需本機或
   專用環境驗證（待確認）。
 - `nightly-test-status.html` 是本機 nightly 結果的檢視頁，資料檔不進版控，見治理文件。
