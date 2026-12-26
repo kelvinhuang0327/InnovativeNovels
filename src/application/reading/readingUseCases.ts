@@ -85,6 +85,23 @@ function isValidProse(prose: readonly string[] | undefined): prose is readonly s
   )
 }
 
+/**
+ * How many paragraphs a chapter has, without needing its prose in memory.
+ * Undefined when the chapter has nothing that can be opened.
+ */
+function countParagraphs(
+  contentRepository: ContentRepository,
+  chapterId: string,
+): number | undefined {
+  const prose = contentRepository.getChapterProse(chapterId)
+
+  if (prose === undefined) {
+    return contentRepository.deferredProse?.paragraphCount(chapterId)
+  }
+
+  return isValidProse(prose) ? prose.length : undefined
+}
+
 function isValidReadingPosition(
   position: ReadingPosition,
   chapter: Chapter,
@@ -161,11 +178,11 @@ export function resolveReadingTarget(
   }
 
   if (position) {
-    const prose = contentRepository.getChapterProse(chapter.id)
+    const paragraphCount = countParagraphs(contentRepository, chapter.id)
 
     if (
-      !isValidProse(prose) ||
-      !isValidReadingPosition(position, chapter, prose.length)
+      paragraphCount === undefined ||
+      !isValidReadingPosition(position, chapter, paragraphCount)
     ) {
       return { status: 'invalid-position', book, chapter }
     }
@@ -201,6 +218,25 @@ export function resolveStartOrContinue(
   return firstReadable
     ? { position: chapterPosition(firstReadable), isContinuing: false }
     : undefined
+}
+
+/**
+ * Whether the chapter can be opened, but only after its book has been loaded.
+ * Everything else is for `openReadingChapter` to answer right away.
+ */
+export function needsBookLoad(
+  contentRepository: ContentRepository,
+  position: ReadingPosition,
+): boolean {
+  return (
+    contentRepository.deferredProse?.isLoaded(position.bookId) === false &&
+    resolveReadingTarget(
+      contentRepository,
+      position.bookId,
+      position.chapterId,
+      position,
+    ).status === 'readable'
+  )
 }
 
 export function openReadingChapter(
@@ -461,11 +497,11 @@ export function addChapterBookmark(
     savedPosition?.bookId === bookId && savedPosition.chapterId === chapterId
       ? savedPosition
       : chapterPosition(chapter)
-  const prose = contentRepository.getChapterProse(chapter.id)
+  const paragraphCount = countParagraphs(contentRepository, chapter.id)
 
   if (
-    !isValidProse(prose) ||
-    !isValidReadingPosition(position, chapter, prose.length)
+    paragraphCount === undefined ||
+    !isValidReadingPosition(position, chapter, paragraphCount)
   ) {
     return false
   }

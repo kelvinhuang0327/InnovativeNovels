@@ -294,6 +294,17 @@ button:focus-visible {
   margin-top: 2rem;
 }
 
+/* A load that ends at once must not flash a message. */
+.load-gate--pending {
+  animation: load-gate-appear 0.15s ease-out 0.25s both;
+}
+
+@keyframes load-gate-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Chapter-End Reading Momentum V1 */
 .chapter-end-surface {
   margin-top: 3.5rem;
@@ -634,6 +645,51 @@ button:focus-visible {
   min-height: 12rem;
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   font-size: 0.85rem;
+}
+
+.chapter-rewrite-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.chapter-rewrite-comparison > div {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid #ded8cd;
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.chapter-rewrite-comparison > div:focus-visible {
+  outline: 3px solid #e1a867;
+  outline-offset: 3px;
+}
+
+.chapter-rewrite-comparison h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.chapter-rewrite-comparison p {
+  color: #2b221a;
+  white-space: pre-line;
+}
+
+.chapter-rewrite-comparison :is(ins, del) {
+  display: block;
+  padding-left: 0.6rem;
+  border-left: 0.25rem solid #8d3f2f;
+  text-decoration: none;
+}
+
+.chapter-rewrite-comparison ins {
+  border-color: #346b42;
 }
 
 .story-bible-panel {

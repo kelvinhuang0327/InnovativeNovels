@@ -365,4 +365,35 @@ describe('PortableAuthoringProjectV1', () => {
     expect(result).toMatchObject({ ok: false, code: 'PROJECT_LOCAL_IDENTITY_INVALID' })
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(before)
   })
+
+  it('opens files without a previous chapter version, and refuses a malformed one', () => {
+    const project = {
+      projectId: 'source-project',
+      name: '舊專案',
+      session: createSession('source-project'),
+    }
+    const old = JSON.parse(serializePortableAuthoringProject(project))
+    const [, chapter] = old.project.session.draft.chapters
+    expect(chapter).not.toHaveProperty('previousVersion')
+    expect(parsePortableAuthoringProject(JSON.stringify(old)).ok).toBe(true)
+
+    for (const [previousVersion, ok] of [
+      [{ title: '舊標題', prose: ['舊正文。'] }, true],
+      [{ title: '舊標題', prose: ['舊正文。'], metadata: { summary: '摘要' } }, true],
+      [{ title: '舊標題', prose: '舊正文。' }, false],
+      [{ title: '舊標題' }, false],
+      [{ title: '舊標題', prose: [], sequence: 2 }, false],
+      [{ title: '舊標題', prose: [], metadata: { price: 1 } }, false],
+      [null, false],
+    ] as const) {
+      chapter.previousVersion = previousVersion
+      const parsed = parsePortableAuthoringProject(JSON.stringify(old))
+      expect(parsed.ok, JSON.stringify(previousVersion)).toBe(ok)
+      if (parsed.ok) {
+        expect(parsed.project.project.session.draft?.chapters[1].previousVersion).toEqual(
+          previousVersion,
+        )
+      }
+    }
+  })
 })

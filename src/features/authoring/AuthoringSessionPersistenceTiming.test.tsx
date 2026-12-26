@@ -89,12 +89,12 @@ const asyncTransitions: ReadonlyArray<{
   {
     name: 'published book continuation after fingerprinting',
     start: async () => {
-      fireEvent.change(screen.getByLabelText('Published Book'), {
+      fireEvent.change(screen.getByLabelText('已發布的書'), {
         target: { value: 'book-tide-archive' },
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Continue Published Book' }))
+      fireEvent.click(screen.getByRole('button', { name: '續寫已發布的書' }))
     },
-    visible: () => screen.queryByText(/Base fingerprint captured/) !== null,
+    visible: () => screen.queryByText(/的內容指紋/) !== null,
     persisted: (session) => {
       expect(session?.targetPublishedBookId).toBe('book-tide-archive')
       expect(session?.basePublishedBookFingerprint).toMatch(/^[0-9a-f]{64}$/)
@@ -108,7 +108,7 @@ const asyncTransitions: ReadonlyArray<{
       })
       fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
     },
-    visible: () => screen.queryByText('DRAFT / NOT PUBLISHED') !== null,
+    visible: () => screen.queryByText('草稿／尚未發布') !== null,
     persisted: (session) => {
       expect(session?.draft?.title).toBe('合成預覽草稿')
     },
@@ -121,17 +121,17 @@ const asyncTransitions: ReadonlyArray<{
         : entry,
     ),
     start: async () => {
-      fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+      fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
         target: { value: extendedPublishedDraftJson },
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Import Structured Draft' }))
+      fireEvent.click(screen.getByRole('button', { name: '匯入草稿' }))
       await screen.findByRole('heading', { name: tideArchiveFixture.title })
-      fireEvent.change(screen.getByLabelText('Published target book'), {
+      fireEvent.change(screen.getByLabelText('要附加的已發布書籍'), {
         target: { value: 'book-tide-archive' },
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Prepare Chapter Append' }))
+      fireEvent.click(screen.getByRole('button', { name: '準備附加新章節' }))
     },
-    visible: () => screen.queryByText('Append candidate readiness：READY') !== null,
+    visible: () => screen.queryByText('附加候選：可以使用') !== null,
     persisted: (session) => {
       expect(session?.publishedAppendCandidate?.targetPublishedBookId).toBe('book-tide-archive')
     },

@@ -5,6 +5,7 @@ import {
 } from '../../application/reading/readingUseCases'
 import { CHAPTER_ACCESS } from '../../domain/access/chapterAccess'
 import { bookId, chapterId } from '../../domain/catalog/identifiers'
+import { createLoadedContentRepository } from '../../test/bookFiles'
 import { StaticContentRepository } from './staticContentRepository'
 import emberCrownFixture from './books/book-ember-crown.json'
 import frostImmortalFixture from './books/book-frost-immortal.json'
@@ -553,8 +554,8 @@ describe('StaticContentRepository parity', () => {
     expect(unavailable).toHaveLength(0)
   })
 
-  it('returns exact prose for every accessible chapter', () => {
-    const repository = new StaticContentRepository()
+  it('returns exact prose for every accessible chapter', async () => {
+    const repository = await createLoadedContentRepository()
 
     for (const [chapterId, expectedProse] of Object.entries(
       EXPECTED_ACCESSIBLE_PROSE,
@@ -565,8 +566,8 @@ describe('StaticContentRepository parity', () => {
     expect(Object.keys(EXPECTED_ACCESSIBLE_PROSE)).toHaveLength(22)
   })
 
-  it('lets the reader open the full published first chapter', () => {
-    const repository = new StaticContentRepository()
+  it('lets the reader open the full published first chapter', async () => {
+    const repository = await createLoadedContentRepository()
     const opened = openReadingChapter(
       repository,
       {
@@ -585,8 +586,8 @@ describe('StaticContentRepository parity', () => {
     expect(opened?.prose).toEqual(tideArchiveFixture.chapters[0].prose)
   })
 
-  it('returns undefined prose for an unknown chapter id', () => {
-    const repository = new StaticContentRepository()
+  it('returns undefined prose for an unknown chapter id', async () => {
+    const repository = await createLoadedContentRepository()
 
     expect(repository.getChapterProse('chapter-does-not-exist')).toBeUndefined()
   })
@@ -602,8 +603,8 @@ describe('StaticContentRepository parity', () => {
     ['book-orbit-last-light', orbitLastLightFixture],
   ])(
     '%s has exactly nine READABLE chapters with non-empty fixture-matching prose',
-    (bookId, fixture) => {
-      const repository = new StaticContentRepository()
+    async (bookId, fixture) => {
+      const repository = await createLoadedContentRepository()
       const entry = repository.getBook(bookId)
 
       expect(entry?.chapters).toHaveLength(9)
@@ -623,8 +624,8 @@ describe('StaticContentRepository parity', () => {
     ['book-frost-immortal', frostImmortalFixture],
   ])(
     '%s has exactly thirteen READABLE chapters with substantive fixture-matching prose',
-    (bookId, fixture) => {
-      const repository = new StaticContentRepository()
+    async (bookId, fixture) => {
+      const repository = await createLoadedContentRepository()
       const entry = repository.getBook(bookId)
 
       expect(entry?.chapters).toHaveLength(13)
@@ -652,8 +653,8 @@ describe('StaticContentRepository parity', () => {
     ['book-plum-rain-letter', plumRainLetterFixture],
   ])(
     '%s has exactly eight READABLE chapters with substantive fixture-matching prose',
-    (bookId, fixture) => {
-      const repository = new StaticContentRepository()
+    async (bookId, fixture) => {
+      const repository = await createLoadedContentRepository()
       const entry = repository.getBook(bookId)
 
       expect(entry?.chapters).toHaveLength(8)
@@ -679,8 +680,8 @@ describe('StaticContentRepository parity', () => {
     ['book-frost-immortal', frostImmortalFixture],
   ])(
     '%s opens Chapter 4 and navigates through the new final Chapter 13',
-    (bookIdValue, fixture) => {
-      const repository = new StaticContentRepository()
+    async (bookIdValue, fixture) => {
+      const repository = await createLoadedContentRepository()
       const state = {
         load: () => undefined,
         save: () => undefined,
@@ -722,8 +723,8 @@ describe('StaticContentRepository parity', () => {
     ['book-plum-rain-letter', plumRainLetterFixture],
   ])(
     '%s opens Chapter 4 and navigates through the new final Chapter 8',
-    (bookIdValue, fixture) => {
-      const repository = new StaticContentRepository()
+    async (bookIdValue, fixture) => {
+      const repository = await createLoadedContentRepository()
       const state = {
         load: () => undefined,
         save: () => undefined,

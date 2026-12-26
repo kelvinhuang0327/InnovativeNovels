@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class LocalFileExport {
 
+    static final String EPUB = "application/epub+zip";
     static final int MAX_CONTENT_BYTES = 15 * 1024 * 1024;
     static final int MAX_FILENAME_BYTES = 240;
 
@@ -37,21 +38,25 @@ final class LocalFileExport {
 
     private byte[] pendingContent;
 
+    /** Accepts one text export; see {@link #begin(String, byte[], String)}. */
+    void begin(String filename, String content, String mimeType) throws RejectedException {
+        begin(filename, content == null ? new byte[0] : content.getBytes(StandardCharsets.UTF_8), mimeType);
+    }
+
     /** Accepts one export and holds its content until {@link #take()}. */
-    synchronized void begin(String filename, String content, String mimeType) throws RejectedException {
+    synchronized void begin(String filename, byte[] content, String mimeType) throws RejectedException {
         if (pendingContent != null) {
             throw new RejectedException("An export is already open.", "EXPORT_BUSY");
         }
-        byte[] encoded = content == null ? new byte[0] : content.getBytes(StandardCharsets.UTF_8);
         if (
             !isValidFilename(filename) ||
             !isMatchingType(filename, mimeType) ||
-            encoded.length == 0 ||
-            encoded.length > MAX_CONTENT_BYTES
+            content.length == 0 ||
+            content.length > MAX_CONTENT_BYTES
         ) {
             throw new RejectedException("The export file is invalid or exceeds 15 MB.", "INVALID_EXPORT");
         }
-        pendingContent = encoded;
+        pendingContent = content;
     }
 
     /** Ends the open export and returns its content, or null when this instance never started one. */
@@ -101,7 +106,8 @@ final class LocalFileExport {
     private static boolean isMatchingType(String filename, String mimeType) {
         return (
             ("application/json".equals(mimeType) && filename.endsWith(".json")) ||
-            ("text/plain".equals(mimeType) && filename.endsWith(".txt"))
+            ("text/plain".equals(mimeType) && filename.endsWith(".txt")) ||
+            (EPUB.equals(mimeType) && filename.endsWith(".epub"))
         );
     }
 }

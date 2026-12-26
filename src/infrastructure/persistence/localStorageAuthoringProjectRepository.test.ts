@@ -148,7 +148,7 @@ describe('LocalStorageAuthoringProjectRepository', () => {
 
     expect(loaded).toEqual({
       ok: false,
-      message: 'Authoring project library data is malformed and was not changed.',
+      message: '創作專案庫的資料已損壞，未做任何變更。',
     })
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
   })
@@ -409,7 +409,7 @@ describe('LocalStorageAuthoringProjectRepository', () => {
       ok: false,
       code: 'QUARANTINED_IMPORT_INVALID',
       message:
-        'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+        '無法辨識這份隔離草稿備份，原有專案未變更。',
     })
     // Read-only: storage untouched and no fresh IDs allocated.
     expect(window.localStorage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)).toBe(raw)
@@ -494,7 +494,7 @@ describe('LocalStorageAuthoringProjectRepository', () => {
 
     expect(repository.createProject(initial.store, '   ', createSession())).toEqual({
       ok: false,
-      message: 'Project name cannot be empty.',
+      message: '專案名稱不可為空。',
     })
     const created = repository.createProject(
       initial.store,
@@ -506,7 +506,7 @@ describe('LocalStorageAuthoringProjectRepository', () => {
     if (created.ok) {
       expect(created.store.activeProjectId).toBe('project-b')
       expect(created.store.projects.map((project) => project.name)).toEqual([
-        'Untitled Project',
+        '未命名專案',
         '新故事測試',
       ])
       expect(created.store.projects[0]?.session.targetPublishedBookId).toBeUndefined()

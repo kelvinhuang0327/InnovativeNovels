@@ -145,14 +145,14 @@ describe('AuthoringPreviewScreen', () => {
     const gatewayClient = createClient()
     render(<AuthoringPreviewScreen gatewayClient={gatewayClient} previewGenerationAvailable={false} onBack={vi.fn()} />)
     expect(screen.getByRole('button', { name: '產生草稿預覽' })).toBeDisabled()
-    expect(screen.getByText(/尚未接通本機 AI backend/)).toBeInTheDocument()
+    expect(screen.getByText(/尚未接通本機 AI 服務/)).toBeInTheDocument()
     const premise = screen.getByLabelText('故事前提')
     const form = premise.closest('form')
     if (!form) throw new Error('Authoring form missing')
     fireEvent.submit(form)
     expect(gatewayClient.generateDraft).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByLabelText('Raw Agent JSON'), { target: { value: JSON.stringify({ title: '手動草稿', genre: '懸疑', chapters: [{ sequence: 1, title: '鐘', prose: '合成正文。' }] }) } })
-    fireEvent.click(screen.getByRole('button', { name: 'Import Structured Draft' }))
+    fireEvent.change(screen.getByLabelText('AI 回傳的 JSON'), { target: { value: JSON.stringify({ title: '手動草稿', genre: '懸疑', chapters: [{ sequence: 1, title: '鐘', prose: '合成正文。' }] }) } })
+    fireEvent.click(screen.getByRole('button', { name: '匯入草稿' }))
     expect(await screen.findByRole('heading', { name: '手動草稿' })).toBeInTheDocument()
     expect(gatewayClient.generateDraft).not.toHaveBeenCalled()
   })
@@ -167,7 +167,7 @@ describe('AuthoringPreviewScreen', () => {
     )
 
     expect(
-      screen.getByText('Draft provider / AI provider not connected'),
+      screen.getByText('尚未連接產生草稿的 AI 服務'),
     ).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('故事前提'), {
@@ -175,12 +175,12 @@ describe('AuthoringPreviewScreen', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
 
-    expect(await screen.findByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
+    expect(await screen.findByText('草稿／尚未發布')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '預覽草稿' })).toBeInTheDocument()
     expect(screen.getByText('第 1 章：第一章')).toBeInTheDocument()
     expect(screen.getByText('第 2 章：第二章')).toBeInTheDocument()
-    expect(screen.getByText('HARD_VALIDATION_FAILURE')).toBeInTheDocument()
-    expect(screen.getByText('QUALITY_WARNING')).toBeInTheDocument()
+    expect(screen.getByText('必須修正的問題')).toBeInTheDocument()
+    expect(screen.getByText('品質提醒')).toBeInTheDocument()
     expect(screen.getAllByText(/少於 5 段/)).toHaveLength(2)
     expect(gatewayClient.generateDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -211,13 +211,13 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
     expect(await screen.findByRole('heading', { name: '預覽草稿' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review Next Chapters' }))
+    fireEvent.click(screen.getByRole('button', { name: '審閱接下來的章節' }))
     expect(await screen.findByDisplayValue(/Role: Novel Story Bible Continuity Review Agent/)).toBeInTheDocument()
     const reviewPrompt = screen.getByDisplayValue(/Role: Novel Story Bible Continuity Review Agent/) as HTMLTextAreaElement
     expect(reviewPrompt.value).toContain('第一段。')
     expect(reviewPrompt.value).toContain('第二段。')
 
-    fireEvent.change(screen.getByLabelText('Proposal JSON (raw JSON only)'), {
+    fireEvent.change(screen.getByLabelText('提案 JSON（只接受純 JSON）'), {
       target: {
         value: JSON.stringify({
           proposals: [
@@ -227,16 +227,16 @@ describe('AuthoringPreviewScreen', () => {
         }),
       },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Parse Proposals' }))
-    expect(await screen.findByText('ADD_WORLD_RULE')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '讀取提案' }))
+    expect(await screen.findByText('新增世界規則', { selector: 'strong' })).toBeInTheDocument()
     const afterImport = projectRepository.load()
     expect(afterImport.ok).toBe(true)
     if (!afterImport.ok) return
     expect(afterImport.store.projects[0]?.session.storyBible).toEqual(createEmptyStoryBible())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Accept proposal 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Reject proposal 2' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Accepted' }))
+    fireEvent.click(screen.getByRole('button', { name: '接受第 1 項提案' }))
+    fireEvent.click(screen.getByRole('button', { name: '拒絕第 2 項提案' }))
+    fireEvent.click(screen.getByRole('button', { name: '套用已接受的提案' }))
 
     await waitFor(() => {
       const stored = projectRepository.load()
@@ -247,8 +247,8 @@ describe('AuthoringPreviewScreen', () => {
         expect(stored.store.projects[0]?.session.continuityReviewBatch?.status).toBe('APPLIED')
       }
     })
-    expect(screen.getByRole('button', { name: 'Complete Review' })).toBeEnabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Complete Review' }))
+    expect(screen.getByRole('button', { name: '完成審閱' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '完成審閱' }))
 
     await waitFor(() => {
       const stored = projectRepository.load()
@@ -258,7 +258,7 @@ describe('AuthoringPreviewScreen', () => {
         expect(stored.store.projects[0]?.session.continuityReviewBatch).toBeUndefined()
       }
     })
-    expect(screen.getByText('Continuity review up to date.')).toBeInTheDocument()
+    expect(screen.getByText('連貫性審閱已是最新。')).toBeInTheDocument()
 
     rendered.unmount()
     render(
@@ -268,7 +268,7 @@ describe('AuthoringPreviewScreen', () => {
         projectRepository={projectRepository}
       />,
     )
-    expect(screen.getByText('Continuity review up to date.')).toBeInTheDocument()
+    expect(screen.getByText('連貫性審閱已是最新。')).toBeInTheDocument()
     expect(screen.getByDisplayValue('鐘每天少響一聲。')).toBeInTheDocument()
   })
 
@@ -291,18 +291,18 @@ describe('AuthoringPreviewScreen', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
     expect(await screen.findByRole('heading', { name: '預覽草稿' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Review Next Chapters' }))
+    fireEvent.click(screen.getByRole('button', { name: '審閱接下來的章節' }))
     expect(await screen.findByDisplayValue(/Role: Novel Story Bible Continuity Review Agent/)).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('New project name'), { target: { value: 'Project B' } })
-    fireEvent.click(screen.getByRole('button', { name: 'New Project' }))
-    expect(await screen.findByText('Continuity review up to date.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('新專案名稱'), { target: { value: 'Project B' } })
+    fireEvent.click(screen.getByRole('button', { name: '新增專案' }))
+    expect(await screen.findByText('連貫性審閱已是最新。')).toBeInTheDocument()
     const projectB = projectRepository.load()
     expect(projectB.ok).toBe(true)
     if (!projectB.ok) return
     expect(projectB.store.projects.find((project) => project.projectId === 'project-b')?.session.continuityReviewBatch).toBeUndefined()
 
-    fireEvent.change(screen.getByLabelText('Current Project'), { target: { value: 'project-a' } })
+    fireEvent.change(screen.getByLabelText('目前專案'), { target: { value: 'project-a' } })
     expect(await screen.findByDisplayValue(/Role: Novel Story Bible Continuity Review Agent/)).toBeInTheDocument()
     const projectA = projectRepository.load()
     expect(projectA.ok).toBe(true)
@@ -363,16 +363,16 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('Published Book'), {
+    fireEvent.change(screen.getByLabelText('已發布的書'), {
       target: { value: 'book-tide-archive' },
     })
     expect(screen.getByText(/將載入「潮汐檔案」的/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Continue Published Book' }))
+    fireEvent.click(screen.getByRole('button', { name: '續寫已發布的書' }))
 
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(10)
     expect(screen.getByText('第 10 章：第十章：未止的鐘聲')).toBeInTheDocument()
-    expect(screen.getByText(/Base fingerprint captured/)).toHaveTextContent(baseFingerprint)
+    expect(screen.getByText(/的內容指紋/)).toHaveTextContent(baseFingerprint)
     expect(sessionRepository.load()).toEqual(
       expect.objectContaining({
         targetPublishedBookId: 'book-tide-archive',
@@ -381,44 +381,44 @@ describe('AuthoringPreviewScreen', () => {
       }),
     )
 
-    fireEvent.change(screen.getByLabelText('New Character name'), {
+    fireEvent.change(screen.getByLabelText('新角色名稱'), {
       target: { value: '林澄' },
     })
-    fireEvent.change(screen.getByLabelText('New Character notes'), {
+    fireEvent.change(screen.getByLabelText('新角色備註'), {
       target: { value: '氣象局工作；主角；追查潮汐裝置與父親留下的線索。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Character' }))
-    fireEvent.change(screen.getByLabelText('New Character name'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增角色' }))
+    fireEvent.change(screen.getByLabelText('新角色名稱'), {
       target: { value: '林嶼' },
     })
-    fireEvent.change(screen.getByLabelText('New Character notes'), {
+    fireEvent.change(screen.getByLabelText('新角色備註'), {
       target: { value: '林澄失蹤的哥哥；曾成為潮汐裝置守門人；聲音仍可能存在於回路中。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Character' }))
-    fireEvent.change(screen.getByLabelText('New World rule text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增角色' }))
+    fireEvent.change(screen.getByLabelText('新的世界規則內容'), {
       target: { value: '潮汐裝置會記錄沒有被選中的未來。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add world rule' }))
-    fireEvent.change(screen.getByLabelText('New World rule text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增世界規則' }))
+    fireEvent.change(screen.getByLabelText('新的世界規則內容'), {
       target: { value: '部分未被選中的路可能在潮汐壓力下重新靠岸。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add world rule' }))
-    fireEvent.change(screen.getByLabelText('New Open thread text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增世界規則' }))
+    fireEvent.change(screen.getByLabelText('新的待解決線索內容'), {
       target: { value: '下一次低潮前找到第一座鐘。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add open thread' }))
-    fireEvent.change(screen.getByLabelText('New Open thread text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增待解決線索' }))
+    fireEvent.change(screen.getByLabelText('新的待解決線索內容'), {
       target: { value: '確認落後林嶼十一秒的第二個聲音是誰。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add open thread' }))
-    fireEvent.change(screen.getByLabelText('New Style note text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增待解決線索' }))
+    fireEvent.change(screen.getByLabelText('新的風格筆記內容'), {
       target: { value: '維持克制的科幻懸疑氛圍。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add style note' }))
-    fireEvent.change(screen.getByLabelText('New Style note text'), {
+    fireEvent.click(screen.getByRole('button', { name: '新增風格筆記' }))
+    fireEvent.change(screen.getByLabelText('新的風格筆記內容'), {
       target: { value: '避免用大段 exposition 一次解釋全部世界觀。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add style note' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增風格筆記' }))
     expect(sessionRepository.load()?.storyBible).toEqual({
       characters: [
         { name: '林澄', notes: '氣象局工作；主角；追查潮汐裝置與父親留下的線索。' },
@@ -438,18 +438,18 @@ describe('AuthoringPreviewScreen', () => {
       ],
     })
 
-    fireEvent.change(screen.getByLabelText('Requested next chapters（1–5）'), {
+    fireEvent.change(screen.getByLabelText('要續寫的章數（1–5）'), {
       target: { value: '2' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Continuation Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '產生續寫提示' }))
     expect(
       (screen.getByRole('textbox', {
-        name: 'Generated Continuation Prompt',
+        name: '產生的續寫提示',
       }) as HTMLTextAreaElement).value,
     ).toContain('starting at sequence 11')
     const continuationPrompt = (
       screen.getByRole('textbox', {
-        name: 'Generated Continuation Prompt',
+        name: '產生的續寫提示',
       }) as HTMLTextAreaElement
     ).value
     expect(
@@ -474,27 +474,27 @@ describe('AuthoringPreviewScreen', () => {
         },
       ],
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Continuation JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '續寫結果的 JSON' }), {
       target: { value: continuationJson },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Import Continuation' }))
-    expect(screen.getByText('品質檢查：STALE')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '匯入續寫章節' }))
+    expect(screen.getByText('品質檢查：需要重新檢查')).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(12)
     expect(screen.getByText('第 1 章：沉入海底的鐘')).toBeInTheDocument()
     expect(screen.getByText('第 10 章：第十章：未止的鐘聲')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
     fireEvent.change(screen.getByDisplayValue('下一次低潮前找到第一座鐘。'), {
       target: { value: '下一次低潮前找到第一座鐘。' },
     })
-    expect(screen.queryByText('品質檢查：STALE')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Chapter Append' }))
+    expect(screen.queryByText('品質檢查：需要重新檢查')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '準備附加新章節' }))
 
-    expect(await screen.findByText('Proposed appended chapter count：2')).toBeInTheDocument()
-    expect(screen.getByText('Append candidate readiness：READY')).toBeInTheDocument()
-    expect(screen.getByText('Production validation：PASS')).toBeInTheDocument()
+    expect(await screen.findByText('預計附加章數：2')).toBeInTheDocument()
+    expect(screen.getByText('附加候選：可以使用')).toBeInTheDocument()
+    expect(screen.getByText('正式內容檢查：通過')).toBeInTheDocument()
     const candidate = JSON.parse(
-      (screen.getByRole('textbox', { name: 'Append Candidate JSON' }) as HTMLTextAreaElement).value,
+      (screen.getByRole('textbox', { name: '附加候選 JSON' }) as HTMLTextAreaElement).value,
     ) as {
       appendedChapters: Array<{ sequence: number }>
       updatedFixturePreview: { chapters: unknown[] }
@@ -528,17 +528,17 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getByLabelText('故事前提'), {
       target: { value: '現有草稿的故事前提。' },
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Import Structured Draft' }))
+    fireEvent.click(screen.getByRole('button', { name: '匯入草稿' }))
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
     const before = sessionRepository.load()
 
-    fireEvent.change(screen.getByLabelText('Published Book'), {
+    fireEvent.change(screen.getByLabelText('已發布的書'), {
       target: { value: 'book-tide-archive' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Continue Published Book' }))
+    fireEvent.click(screen.getByRole('button', { name: '續寫已發布的書' }))
 
     expect(confirm).toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
@@ -553,7 +553,7 @@ describe('AuthoringPreviewScreen', () => {
       status: 'validation_error',
       message: '創作規格無效。',
       errors: [
-        { code: 'PREMISE_REQUIRED', message: '請輸入故事 premise。' },
+        { code: 'PREMISE_REQUIRED', message: '請輸入故事前提。' },
       ],
     })
     render(
@@ -566,7 +566,7 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '請輸入故事 premise。',
+      '請輸入故事前提。',
     )
   })
 
@@ -610,18 +610,18 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getByLabelText('故事分類'), {
       target: { value: '科幻懸疑' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Agent Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '產生 AI 提示' }))
 
     const prompt = await screen.findByRole('textbox', {
-      name: 'Generated Agent Prompt',
+      name: '產生的 AI 提示',
     })
     expect((prompt as HTMLTextAreaElement).value).toContain('一名守夜人')
-    fireEvent.click(screen.getByRole('button', { name: 'Copy Agent Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 AI 提示' }))
 
     expect(writeText).toHaveBeenCalledWith(
       expect.stringContaining('一名守夜人發現城市的鐘每天少響一聲。'),
     )
-    expect(await screen.findByText('Prompt copied.')).toBeInTheDocument()
+    expect(await screen.findByText('已複製提示。')).toBeInTheDocument()
   })
 
   it('imports a three-chapter Agent Draft through validation, quality evaluation, and preview', async () => {
@@ -630,11 +630,11 @@ describe('AuthoringPreviewScreen', () => {
       <AuthoringPreviewScreen gatewayClient={gatewayClient} onBack={vi.fn()} />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
 
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
@@ -642,9 +642,9 @@ describe('AuthoringPreviewScreen', () => {
     expect(screen.getByText('第 1 章：沉入海底的鐘')).toBeInTheDocument()
     expect(screen.getByText('第 2 章：舊港的回聲')).toBeInTheDocument()
     expect(screen.getByText('第 3 章：第四點整')).toBeInTheDocument()
-    expect(screen.getByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
-    expect(screen.getByText('驗證狀態：PASS')).toBeInTheDocument()
-    expect(screen.getByText('品質檢查：WARNING')).toBeInTheDocument()
+    expect(screen.getByText('草稿／尚未發布')).toBeInTheDocument()
+    expect(screen.getByText('驗證狀態：通過')).toBeInTheDocument()
+    expect(screen.getByText('品質檢查：有提醒')).toBeInTheDocument()
     expect(gatewayClient.generateDraft).not.toHaveBeenCalled()
   })
 
@@ -660,11 +660,11 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
@@ -675,27 +675,27 @@ describe('AuthoringPreviewScreen', () => {
       .getAllByLabelText('章節正文')
       .map((input) => (input as HTMLTextAreaElement).value)
 
-    fireEvent.change(screen.getByLabelText(/Requested next chapters/), {
+    fireEvent.change(screen.getByLabelText(/要續寫的章數/), {
       target: { value: '2' },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Generate Continuation Prompt' }),
+      screen.getByRole('button', { name: '產生續寫提示' }),
     )
     const prompt = screen.getByRole('textbox', {
-      name: 'Generated Continuation Prompt',
+      name: '產生的續寫提示',
     }) as HTMLTextAreaElement
     expect(prompt.value).toContain('starting at sequence 4')
     expect(prompt.value).toContain('exactly 2 new chapter(s)')
     fireEvent.click(
-      screen.getByRole('button', { name: 'Copy Continuation Prompt' }),
+      screen.getByRole('button', { name: '複製續寫提示' }),
     )
-    expect(await screen.findByText('Continuation prompt copied.')).toBeInTheDocument()
+    expect(await screen.findByText('已複製續寫提示。')).toBeInTheDocument()
     expect(writeText).toHaveBeenCalledWith(prompt.value)
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Continuation JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '續寫結果的 JSON' }), {
       target: { value: continuationJson },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Import Continuation' }))
+    fireEvent.click(screen.getByRole('button', { name: '匯入續寫章節' }))
 
     expect(screen.getAllByLabelText('章節標題')).toHaveLength(5)
     expect(
@@ -716,14 +716,14 @@ describe('AuthoringPreviewScreen', () => {
     })
     expect(screen.getByText('第 4 章：鐘下的新頁（可編輯）')).toBeInTheDocument()
     expect(screen.getByText('第 5 章：潮水回來以前')).toBeInTheDocument()
-    expect(screen.getByText('品質檢查：STALE')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    expect(screen.getByText('品質檢查：WARNING')).toBeInTheDocument()
+    expect(screen.getByText('品質檢查：需要重新檢查')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    expect(screen.getByText('品質檢查：有提醒')).toBeInTheDocument()
     expect(screen.getAllByText(/少於 5 段/)).toHaveLength(5)
-    expect(screen.queryByText('品質檢查：STALE')).not.toBeInTheDocument()
+    expect(screen.queryByText('品質檢查：需要重新檢查')).not.toBeInTheDocument()
 
     const exportText = screen.getByRole('textbox', {
-      name: 'Draft JSON Export',
+      name: '草稿 JSON 匯出',
     }) as HTMLTextAreaElement
     const exported = JSON.parse(exportText.value) as {
       chapters: Array<{ sequence: number; title: string }>
@@ -757,15 +757,15 @@ describe('AuthoringPreviewScreen', () => {
       <AuthoringPreviewScreen gatewayClient={createClient()} onBack={vi.fn()} />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Continuation JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '續寫結果的 JSON' }), {
       target: {
         value: JSON.stringify({
           chapters: [
@@ -775,10 +775,10 @@ describe('AuthoringPreviewScreen', () => {
         }),
       },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Import Continuation' }))
+    fireEvent.click(screen.getByRole('button', { name: '匯入續寫章節' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'previous accepted Draft was preserved',
+      '已保留原本的草稿',
     )
     expect(screen.getAllByLabelText('章節標題')).toHaveLength(3)
     expect(screen.getByText('第 3 章：第四點整')).toBeInTheDocument()
@@ -790,32 +790,32 @@ describe('AuthoringPreviewScreen', () => {
       <AuthoringPreviewScreen gatewayClient={createClient()} onBack={vi.fn()} />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Publication slug'), {
+    fireEvent.change(screen.getByLabelText('發布代稱（小寫英文、數字與連字號）'), {
       target: { value: 'tide-archive' },
     })
-    fireEvent.change(screen.getByLabelText('Publication author name'), {
+    fireEvent.change(screen.getByLabelText('作者名稱'), {
       target: { value: '林澄' },
     })
-    fireEvent.change(screen.getByLabelText('Publication description'), {
+    fireEvent.change(screen.getByLabelText('書籍簡介'), {
       target: { value: '潮汐帶回遺失的記憶。' },
     })
-    fireEvent.change(screen.getByLabelText('Catalog sequence'), {
+    fireEvent.change(screen.getByLabelText('書目順序'), {
       target: { value: '13' },
     })
 
-    expect(screen.getByText('Candidate readiness：READY_WITH_WARNINGS')).toBeInTheDocument()
+    expect(screen.getByText('新書發布候選：可以使用，但有提醒')).toBeInTheDocument()
     const candidate = JSON.parse(
       (
         screen.getByRole('textbox', {
-          name: 'Publication Candidate JSON',
+          name: '新書發布候選 JSON',
         }) as HTMLTextAreaElement
       ).value,
     ) as {
@@ -833,8 +833,8 @@ describe('AuthoringPreviewScreen', () => {
       'READABLE',
       'READABLE',
     ])
-    expect(screen.queryByLabelText(/chapter access/i)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Published target book')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/存取|權限/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('要附加的已發布書籍')).toBeInTheDocument()
   })
 
   it('prepares, exports, restores, invalidates, and rebuilds a 3→5 published append candidate', async () => {
@@ -860,29 +860,29 @@ describe('AuthoringPreviewScreen', () => {
       )
 
     const firstRender = renderScreen()
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: extendedPublishedDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Published target book'), {
+    fireEvent.change(screen.getByLabelText('要附加的已發布書籍'), {
       target: { value: 'book-tide-archive' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Chapter Append' }))
+    fireEvent.click(screen.getByRole('button', { name: '準備附加新章節' }))
 
     expect(
-      await screen.findByText('Append candidate readiness：READY'),
+      await screen.findByText('附加候選：可以使用'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Production validation：PASS')).toBeInTheDocument()
-    expect(screen.getByText('NOT APPLIED TO PRODUCTION')).toBeInTheDocument()
+    expect(screen.getByText('正式內容檢查：通過')).toBeInTheDocument()
+    expect(screen.getByText('尚未套用到已發布的書')).toBeInTheDocument()
 
     const exportedCandidate = JSON.parse(
       (
         screen.getByRole('textbox', {
-          name: 'Append Candidate JSON',
+          name: '附加候選 JSON',
         }) as HTMLTextAreaElement
       ).value,
     ) as {
@@ -910,28 +910,28 @@ describe('AuthoringPreviewScreen', () => {
     ])
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Copy Append Candidate JSON' }),
+      screen.getByRole('button', { name: '複製附加候選 JSON' }),
     )
-    expect(await screen.findByText('Append candidate copied.')).toBeInTheDocument()
+    expect(await screen.findByText('已複製附加候選。')).toBeInTheDocument()
 
     firstRender.unmount()
     renderScreen()
     expect(
-      await screen.findByText('Append candidate readiness：READY'),
+      await screen.findByText('附加候選：可以使用'),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Published target book')).toHaveValue(
+    expect(screen.getByLabelText('要附加的已發布書籍')).toHaveValue(
       'book-tide-archive',
     )
 
     fireEvent.change(screen.getAllByLabelText('章節標題')[3], {
       target: { value: '編輯後的新頁' },
     })
-    expect(screen.queryByLabelText('Append Candidate JSON')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('附加候選 JSON')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Chapter Append' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    fireEvent.click(screen.getByRole('button', { name: '準備附加新章節' }))
     expect(
-      await screen.findByText('Append candidate readiness：READY'),
+      await screen.findByText('附加候選：可以使用'),
     ).toBeInTheDocument()
     expect(JSON.stringify(liveProduction.books)).toBe(productionBefore)
     expect(liveProduction.books).toHaveLength(catalogCountBefore)
@@ -947,11 +947,11 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
@@ -961,7 +961,7 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getAllByLabelText('章節正文')[0], {
       target: { value: '第一章已編輯正文。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Chapter' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增章節' }))
     expect(screen.getAllByLabelText('章節標題')).toHaveLength(4)
     fireEvent.change(screen.getAllByLabelText('章節標題')[3], {
       target: { value: '新增章節' },
@@ -970,10 +970,10 @@ describe('AuthoringPreviewScreen', () => {
       target: { value: '新增章節正文。' },
     })
 
-    expect(screen.getByText('品質檢查：STALE')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    expect(screen.getByText('品質檢查：WARNING')).toBeInTheDocument()
-    expect(screen.queryByText('品質檢查：STALE')).not.toBeInTheDocument()
+    expect(screen.getByText('品質檢查：需要重新檢查')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    expect(screen.getByText('品質檢查：有提醒')).toBeInTheDocument()
+    expect(screen.queryByText('品質檢查：需要重新檢查')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '上移第 4 章' }))
     fireEvent.click(screen.getByRole('button', { name: '移除第 2 章' }))
@@ -985,10 +985,10 @@ describe('AuthoringPreviewScreen', () => {
       '第 2 章：新增章節',
       '第 3 章：第四點整',
     ])
-    expect(screen.getByText('品質檢查：STALE')).toBeInTheDocument()
+    expect(screen.getByText('品質檢查：需要重新檢查')).toBeInTheDocument()
 
     const exportText = screen.getByRole('textbox', {
-      name: 'Draft JSON Export',
+      name: '草稿 JSON 匯出',
     }) as HTMLTextAreaElement
     const exported = JSON.parse(exportText.value) as {
       title: string
@@ -1016,7 +1016,7 @@ describe('AuthoringPreviewScreen', () => {
         },
       ],
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 JSON' }))
     expect(writeText).toHaveBeenCalledWith(exportText.value)
   })
 
@@ -1033,18 +1033,18 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
     const exportText = screen.getByRole('textbox', {
-      name: 'Draft JSON Export',
+      name: '草稿 JSON 匯出',
     }) as HTMLTextAreaElement
-    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 JSON' }))
 
     expect(await screen.findByText(/請選取下方 JSON/)).toBeInTheDocument()
     expect(exportText.value).toContain('潮汐檔案')
@@ -1060,11 +1060,11 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
@@ -1074,9 +1074,9 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getAllByLabelText('章節正文')[0], {
       target: { value: '第一章已編輯正文。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Chapter' }))
-    expect(screen.getByText('驗證狀態：FAIL')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '新增章節' }))
+    expect(screen.getByText('驗證狀態：未通過')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '複製 JSON' })).toBeDisabled()
     fireEvent.change(screen.getAllByLabelText('章節標題')[3], {
       target: { value: '新增驗收章節' },
     })
@@ -1093,8 +1093,8 @@ describe('AuthoringPreviewScreen', () => {
       '第 2 章：新增驗收章節',
       '第 3 章：第四點整',
     ])
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    expect(screen.getByText('品質檢查：WARNING')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    expect(screen.getByText('品質檢查：有提醒')).toBeInTheDocument()
 
     firstRender.unmount()
     render(
@@ -1119,7 +1119,7 @@ describe('AuthoringPreviewScreen', () => {
     ])
 
     const exported = (
-      screen.getByRole('textbox', { name: 'Draft JSON Export' }) as HTMLTextAreaElement
+      screen.getByRole('textbox', { name: '草稿 JSON 匯出' }) as HTMLTextAreaElement
     ).value
     const roundTrip = importAgentDraft(exported)
     expect(roundTrip.ok).toBe(true)
@@ -1156,21 +1156,21 @@ describe('AuthoringPreviewScreen', () => {
     render(
       <AuthoringPreviewScreen gatewayClient={createClient()} onBack={vi.fn()} />,
     )
-    const input = screen.getByRole('textbox', { name: 'Raw Agent JSON' })
+    const input = screen.getByRole('textbox', { name: 'AI 回傳的 JSON' })
 
     fireEvent.change(input, { target: { value: agentDraftJson } })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
     fireEvent.change(input, { target: { value: '{broken json' } })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'previous accepted Draft was preserved',
+      '已保留原本的草稿',
     )
     expect(screen.getByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
   })
@@ -1192,11 +1192,11 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getByLabelText('故事前提'), {
       target: { value: '有效故事前提。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Agent Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '產生 AI 提示' }))
     const prompt = await screen.findByRole('textbox', {
-      name: 'Generated Agent Prompt',
+      name: '產生的 AI 提示',
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Copy Agent Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 AI 提示' }))
 
     expect(await screen.findByText(/無法自動複製/)).toBeInTheDocument()
     expect((prompt as HTMLTextAreaElement).value).toContain('有效故事前提')
@@ -1215,12 +1215,12 @@ describe('AuthoringPreviewScreen', () => {
     fireEvent.change(screen.getByLabelText('故事前提'), {
       target: { value: '潮水每天提早一分鐘退去。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Agent Prompt' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.click(screen.getByRole('button', { name: '產生 AI 提示' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('草稿標題'), {
@@ -1249,11 +1249,11 @@ describe('AuthoringPreviewScreen', () => {
     )
     expect(
       (screen.getByRole('textbox', {
-        name: 'Generated Agent Prompt',
+        name: '產生的 AI 提示',
       }) as HTMLTextAreaElement).value,
     ).toContain('潮水每天提早一分鐘退去。')
-    expect(screen.getByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
-    expect(screen.getByText('品質檢查：WARNING')).toBeInTheDocument()
+    expect(screen.getByText('草稿／尚未發布')).toBeInTheDocument()
+    expect(screen.getByText('品質檢查：有提醒')).toBeInTheDocument()
   })
 
   it('clears only the authoring session and resets the current screen', async () => {
@@ -1266,15 +1266,15 @@ describe('AuthoringPreviewScreen', () => {
       />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear Draft / Start New' }))
+    fireEvent.click(screen.getByRole('button', { name: '清除草稿並重新開始' }))
 
     expect(sessionRepository.clear).toHaveBeenCalled()
     expect(screen.queryByRole('heading', { name: '潮汐檔案' })).not.toBeInTheDocument()

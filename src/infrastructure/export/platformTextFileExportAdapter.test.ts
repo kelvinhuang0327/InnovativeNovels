@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { describeFileExport } from '../../application/export/textFileExportPort'
+import { describeFileExport, encodeBase64 } from '../../application/export/textFileExportPort'
 import { PlatformTextFileExportAdapter } from './platformTextFileExportAdapter'
 
 const file = { filename: 'reading-data.txt', content: '合成筆記\n第二行', mimeType: 'text/plain' as const }
@@ -41,6 +41,36 @@ describe('Platform file export', () => {
     expect(describeFileExport(outcome)).toBe(message)
     expect(native.exportFile).toHaveBeenCalledWith(file)
     expect(createURL).not.toHaveBeenCalled()
+  })
+
+  it('carries every byte of an EPUB, as Base64 to native and as a file on the web', async () => {
+    // Longer than one Base64 chunk, and never valid UTF-8.
+    const bytes = Uint8Array.from({ length: 100_000 }, (_, index) => index % 256)
+    const epub = {
+      filename: '潮汐.epub',
+      content: encodeBase64(bytes),
+      mimeType: 'application/epub+zip' as const,
+    }
+    const native = { exportFile: vi.fn(async () => ({ status: 'cancelled' as const })) }
+    for (const platform of ['ios', 'android']) {
+      await new PlatformTextFileExportAdapter(native, () => platform).exportFile(epub)
+      expect(native.exportFile).toHaveBeenLastCalledWith(epub)
+    }
+
+    const blobs: Blob[] = []
+    vi.stubGlobal('URL', {
+      createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:epub' },
+      revokeObjectURL: vi.fn(),
+    })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    await new PlatformTextFileExportAdapter(undefined, () => 'web').exportFile(epub)
+    expect(blobs[0].type).toBe('application/epub+zip')
+    const written = await new Promise<ArrayBuffer>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as ArrayBuffer)
+      reader.readAsArrayBuffer(blobs[0])
+    })
+    expect(Buffer.from(written).equals(Buffer.from(bytes))).toBe(true)
   })
 
   it('propagates an Android failure and allows a later export', async () => {

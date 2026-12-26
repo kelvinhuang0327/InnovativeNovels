@@ -17,6 +17,7 @@ import {
 import type { Draft } from '../../domain/authoring/authoringContracts'
 import type { StoryBibleV1 } from '../../domain/authoring/storyBible'
 import { evaluateBatchContinuity } from '../../domain/authoring/batchContinuityReview'
+import * as t from './authoringText'
 
 interface ContinuityReviewPanelProps {
   readonly draft?: Draft
@@ -76,7 +77,7 @@ export function ContinuityReviewPanel({
 
   const handleGenerate = async () => {
     if (!draft || !status.nextEligibleRange) {
-      setErrorMessage('目前沒有可供 continuity review 的未審閱章節。')
+      setErrorMessage(t.reviewNothingLeft)
       return
     }
     setErrorMessage(undefined)
@@ -108,7 +109,7 @@ export function ContinuityReviewPanel({
     if (!batch) return
     setCopyState('copying')
     try {
-      if (!clipboardPort) throw new Error('Clipboard capability unavailable.')
+      if (!clipboardPort) throw new Error(t.clipboardUnavailable)
       await clipboardPort.writeText(batch.generatedPrompt)
       setCopyState('copied')
     } catch {
@@ -154,7 +155,7 @@ export function ContinuityReviewPanel({
     })
     if (!applied.ok) {
       setErrorMessage(applied.message)
-      if (applied.message.includes('STALE')) onBatchChange({ ...batch, status: 'STALE' })
+      if (applied.stale) onBatchChange({ ...batch, status: 'STALE' })
       return
     }
     onApply(applied.storyBible, applied.batch)
@@ -172,7 +173,7 @@ export function ContinuityReviewPanel({
     })
     if (!completed.ok) {
       setErrorMessage(completed.message)
-      if (completed.message.includes('STALE')) onBatchChange({ ...batch, status: 'STALE' })
+      if (completed.stale) onBatchChange({ ...batch, status: 'STALE' })
       return
     }
     setRawProposals('')
@@ -192,50 +193,54 @@ export function ContinuityReviewPanel({
 
   return (
     <section aria-labelledby="continuity-review-heading" className="agent-exchange-panel">
-      <h2 id="continuity-review-heading">Continuity Review</h2>
+      <h2 id="continuity-review-heading">{t.reviewHeading}</h2>
       <p>
-        Continuity review 只提出 Story Bible 變更；外部 Agent 不會連線，任何變更都必須由你明確決定。
+        {t.reviewHint}
       </p>
       {batchAdvisory && (
         <section aria-labelledby="batch-continuity-heading">
-          <h3 id="batch-continuity-heading">跨章因果／伏筆提示</h3>
-          <p>只比對章節觀察與字面訊號，不證明故事正確。未找到相同文字可能是改寫或延後回收；不會自動更改 Story Bible。編輯正文後，舊 metadata 會失效，需重新提供觀察。</p>
+          <h3 id="batch-continuity-heading">{t.batchHeading}</h3>
+          <p>{t.batchHint}</p>
           <p role="status">
             {batchAdvisory.status === 'INSUFFICIENT_DATA'
-              ? '資料不足：至少兩章及前章觀察 metadata 才能檢查跨章承接。可在 Agent JSON 章節加入 metadata。'
-              : `已檢查 ${batchAdvisory.checkedTransitions} 個章節承接；${batchAdvisory.warnings.length} 項需人工複核。`}
+              ? t.batchInsufficient
+              : t.batchChecked(batchAdvisory.checkedTransitions, batchAdvisory.warnings.length)}
           </p>
           <ul>
             {batchAdvisory.warnings.map((warning) => (
               <li key={`${warning.code}-${warning.chapterSequence}`}>
                 <p>{warning.message}</p>
-                <p>來源章節：{warning.sourceChapterSequences.join('、')}；檢視章節：{warning.chapterSequence}</p>
-                <ul>{warning.evidence.map((entry, index) => <li key={`${entry.field}-${index}`}>{entry.field}：{entry.text}</li>)}</ul>
+                <p>{t.batchWarningChapters(warning.sourceChapterSequences, warning.chapterSequence)}</p>
+                <ul>{warning.evidence.map((entry, index) => <li key={`${entry.field}-${index}`}>{t.batchEvidence(entry.field, entry.text)}</li>)}</ul>
               </li>
             ))}
           </ul>
           {batchAdvisory.bibleThreadReferences.length > 0 && (
             <details>
-              <summary>Story Bible 開放伏筆字面參照（不代表已回收）</summary>
+              <summary>{t.threadReferences}</summary>
               <ul>{batchAdvisory.bibleThreadReferences.map((thread, index) => (
-                <li key={index}>{thread.text}：{thread.chapterSequences.length ? `第 ${thread.chapterSequences.join('、')} 章出現相同文字` : '未找到相同文字；需人工核對'}</li>
+                <li key={index}>{t.threadReference(thread.text, thread.chapterSequences)}</li>
               ))}</ul>
             </details>
           )}
         </section>
       )}
       <p className="authoring-quality-status" role="status">
-        Reviewed through chapter {checkpoint} · Unreviewed chapters: {status.unreviewedChapterSequences.length}
+        {t.reviewProgress(checkpoint, status.unreviewedChapterSequences.length)}
       </p>
-      {status.unreviewedChapterSequences.length === 0 ? (
-        <p role="status">Continuity review up to date.</p>
-      ) : (
+      {status.unreviewedChapterSequences.length === 0 && (
+        <p role="status">{t.reviewUpToDate}</p>
+      )}
+      {status.nextEligibleRange && (
         <p>
-          Next eligible range: chapters {status.nextEligibleRange?.reviewedFromSequence}–{status.nextEligibleRange?.reviewedToSequence}
+          {t.reviewNextRange(
+            status.nextEligibleRange.reviewedFromSequence,
+            status.nextEligibleRange.reviewedToSequence,
+          )}
         </p>
       )}
       <label className="authoring-field" htmlFor="continuity-review-batch-size">
-        Review batch size (1–5)
+        {t.reviewBatchSize}
         <select
           id="continuity-review-batch-size"
           onChange={(event) => setBatchSize(Number(event.target.value))}
@@ -247,71 +252,71 @@ export function ContinuityReviewPanel({
         </select>
       </label>
       <button disabled={!draft || !status.nextEligibleRange || !canGenerate} onClick={() => void handleGenerate()} type="button">
-        {batch?.status === 'STALE' ? 'Regenerate Review Prompt' : 'Review Next Chapters'}
+        {batch?.status === 'STALE' ? t.reviewRegenerate : t.reviewNext}
       </button>
 
       {batch && (
         <>
           <p className="authoring-quality-status" role="status">
-            Batch chapters {batch.reviewedFromSequence}–{batch.reviewedToSequence} · Status: {batch.status}
+            {t.reviewBatchState(batch.reviewedFromSequence, batch.reviewedToSequence, batch.status)}
           </p>
           {batch.status === 'STALE' && (
             <p className="authoring-error" role="alert">
-              This review batch is STALE because its Draft range, Story Bible, or project context changed. Regenerate it before applying or completing.
+              {t.reviewStale}
             </p>
           )}
           <label className="authoring-field" htmlFor="continuity-review-prompt">
-            Generated Review Prompt
+            {t.reviewPrompt}
             <textarea id="continuity-review-prompt" readOnly value={batch.generatedPrompt} />
           </label>
           <div className="actions">
             <button disabled={copyState === 'copying'} onClick={() => void handleCopy()} type="button">
-              Copy Review Prompt
+              {t.copyReviewPrompt}
             </button>
-            {copyState === 'copied' && <p className="authoring-copy-status" role="status">Review prompt copied.</p>}
-            {copyState === 'failed' && <p className="authoring-error" role="alert">Clipboard unavailable; select the prompt above and copy it manually.</p>}
+            {copyState === 'copied' && <p className="authoring-copy-status" role="status">{t.reviewPromptCopied}</p>}
+            {copyState === 'failed' && <p className="authoring-error" role="alert">{t.reviewPromptCopyFailed}</p>}
           </div>
 
           <form onSubmit={handleParse}>
             <label className="authoring-field" htmlFor="continuity-review-proposals-json">
-              Proposal JSON (raw JSON only)
+              {t.proposalJson}
               <textarea
                 id="continuity-review-proposals-json"
                 onChange={(event) => setRawProposals(event.target.value)}
-                placeholder={'{"proposals":[]}' }
+                placeholder={t.proposalJsonPlaceholder}
                 value={rawProposals}
               />
             </label>
-            <button disabled={batch.status === 'STALE'} type="submit">Parse Proposals</button>
+            <button disabled={batch.status === 'STALE'} type="submit">{t.parseProposals}</button>
           </form>
           {parseErrors.length > 0 && (
             <div className="authoring-error" role="alert">
-              <p>Proposal parsing failed. Story Bible was not changed.</p>
+              <p>{t.proposalsInvalid}</p>
               <ul>{parseErrors.map((error, index) => <li key={`${error}-${index}`}>{error}</li>)}</ul>
             </div>
           )}
 
           {batch.proposals.length > 0 && (
             <section aria-labelledby="continuity-review-proposals-heading">
-              <h3 id="continuity-review-proposals-heading">Review Proposals</h3>
+              <h3 id="continuity-review-proposals-heading">{t.proposalsHeading}</h3>
               <ol>
                 {batch.proposals.map((record, index) => (
                   <li key={`${record.proposal.type}-${index}`}>
-                    <p><strong>{record.proposal.type}</strong> · {record.validity} · Decision: {record.decision}</p>
-                    <p>{'name' in record.proposal ? `${record.proposal.name}: ${record.proposal.notes}` : record.proposal.text}</p>
-                    <p>Reason: {record.proposal.reason}</p>
-                    {record.conflictReason && <p className="authoring-error" role="alert">Conflict: {record.conflictReason}</p>}
+                    <p><strong>{t.PROPOSAL_TYPE_LABELS[record.proposal.type]}</strong>{t.proposalState(record.validity, record.decision)}</p>
+                    <p>{'name' in record.proposal ? t.characterProposal(record.proposal.name, record.proposal.notes) : record.proposal.text}</p>
+                    <p>{t.proposalReason(record.proposal.reason)}</p>
+                    {record.conflictReason && <p className="authoring-error" role="alert">{t.proposalConflict(record.conflictReason)}</p>}
                     <div className="actions">
                       <button
                         disabled={record.validity === 'CONFLICT' || batch.status === 'APPLIED' || batch.status === 'STALE'}
                         onClick={() => handleDecision(index, 'ACCEPT')}
                         type="button"
-                      >Accept proposal {index + 1}</button>
+                      >{t.acceptProposal(index + 1)}</button>
                       <button
                         disabled={batch.status === 'APPLIED' || batch.status === 'STALE'}
                         onClick={() => handleDecision(index, 'REJECT')}
                         type="button"
-                      >Reject proposal {index + 1}</button>
+                      >{t.rejectProposal(index + 1)}</button>
                     </div>
                   </li>
                 ))}
@@ -321,8 +326,8 @@ export function ContinuityReviewPanel({
 
           {errorMessage && <p className="authoring-error" role="alert">{errorMessage}</p>}
           <div className="actions">
-            <button disabled={!canApply} onClick={() => void handleApply()} type="button">Apply Accepted</button>
-            <button disabled={!canComplete} onClick={() => void handleComplete()} type="button">Complete Review</button>
+            <button disabled={!canApply} onClick={() => void handleApply()} type="button">{t.applyAccepted}</button>
+            <button disabled={!canComplete} onClick={() => void handleComplete()} type="button">{t.completeReview}</button>
           </div>
         </>
       )}

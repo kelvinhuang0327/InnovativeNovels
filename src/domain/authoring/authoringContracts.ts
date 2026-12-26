@@ -20,11 +20,16 @@ export interface GenerationRequest {
   readonly requestedChapterCount: number
 }
 
-export interface DraftChapter {
-  readonly sequence: number
+export interface DraftChapterVersion {
   readonly title: string
   readonly prose: readonly string[]
   readonly metadata?: ChapterContinuityMetadata
+}
+
+export interface DraftChapter extends DraftChapterVersion {
+  readonly sequence: number
+  /** What a rewrite replaced. Kept on the chapter so it follows reordering. */
+  readonly previousVersion?: DraftChapterVersion
 }
 
 export interface GeneratedDraft {
@@ -54,7 +59,7 @@ export function validateAuthoringSpec(
   const errors: AuthoringSpecValidationError[] = []
 
   if (spec.premise.trim().length === 0) {
-    errors.push({ code: 'PREMISE_REQUIRED', message: '請輸入故事 premise。' })
+    errors.push({ code: 'PREMISE_REQUIRED', message: '請輸入故事前提。' })
   }
 
   if (spec.genre.trim().length === 0) {

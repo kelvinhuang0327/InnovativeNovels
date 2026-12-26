@@ -31,7 +31,7 @@ describe('authoring contracts', () => {
     ).toEqual([
       {
         code: 'PREMISE_REQUIRED',
-        message: '請輸入故事 premise。',
+        message: '請輸入故事前提。',
       },
     ])
   })

@@ -1,6 +1,7 @@
 import type {
   AuthoringSpec,
   Draft,
+  DraftChapterVersion,
   GeneratedDraft,
 } from '../../domain/authoring/authoringContracts'
 import type { PublicationPreparationMetadata } from '../../domain/authoring/publicationCandidate'
@@ -61,7 +62,8 @@ const SPEC_FIELDS = new Set([
   'requestedChapterCount',
 ])
 const DRAFT_FIELDS = new Set(['title', 'categoryLabel', 'chapters'])
-const CHAPTER_FIELDS = new Set(['sequence', 'title', 'prose', 'metadata'])
+const VERSION_FIELDS = new Set(['title', 'prose', 'metadata'])
+const CHAPTER_FIELDS = new Set([...VERSION_FIELDS, 'sequence', 'previousVersion'])
 const PUBLICATION_PREPARATION_FIELDS = new Set([
   'publicationSlug',
   'authorName',
@@ -121,6 +123,34 @@ function parseSpec(value: unknown): AuthoringSpec | undefined {
   }
 }
 
+function parseChapterVersion(
+  value: Record<string, unknown>,
+): DraftChapterVersion | undefined {
+  if (
+    typeof value.title !== 'string' ||
+    !Array.isArray(value.prose) ||
+    !value.prose.every((paragraph) => typeof paragraph === 'string')
+  ) {
+    return undefined
+  }
+  const metadata =
+    value.metadata === undefined
+      ? undefined
+      : parseChapterContinuityMetadata(value.metadata)
+  if (value.metadata !== undefined && !metadata) return undefined
+  return {
+    title: value.title,
+    prose: value.prose as string[],
+    ...(metadata ? { metadata } : {}),
+  }
+}
+
+function parsePreviousVersion(value: unknown): DraftChapterVersion | undefined {
+  return isRecord(value) && hasOnlyFields(value, VERSION_FIELDS)
+    ? parseChapterVersion(value)
+    : undefined
+}
+
 function parseGeneratedDraft(value: unknown): GeneratedDraft | undefined {
   if (!isRecord(value) || !hasOnlyFields(value, DRAFT_FIELDS)) {
     return undefined
@@ -138,21 +168,23 @@ function parseGeneratedDraft(value: unknown): GeneratedDraft | undefined {
     if (
       !isRecord(chapter) ||
       !hasOnlyFields(chapter, CHAPTER_FIELDS) ||
-      !Number.isInteger(chapter.sequence) ||
-      typeof chapter.title !== 'string' ||
-      !Array.isArray(chapter.prose) ||
-      !chapter.prose.every((paragraph) => typeof paragraph === 'string')
+      !Number.isInteger(chapter.sequence)
     ) {
       return undefined
     }
 
-    const metadata = chapter.metadata === undefined ? undefined : parseChapterContinuityMetadata(chapter.metadata)
-    if (chapter.metadata !== undefined && !metadata) return undefined
+    const version = parseChapterVersion(chapter)
+    const previousVersion =
+      chapter.previousVersion === undefined
+        ? undefined
+        : parsePreviousVersion(chapter.previousVersion)
+    if (!version || (chapter.previousVersion !== undefined && !previousVersion)) {
+      return undefined
+    }
     return {
       sequence: chapter.sequence as number,
-      title: chapter.title,
-      prose: chapter.prose as string[],
-      ...(metadata ? { metadata } : {}),
+      ...version,
+      ...(previousVersion ? { previousVersion } : {}),
     }
   })
 

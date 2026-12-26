@@ -44,11 +44,14 @@ import {
   READING_STATE_STORAGE_KEY,
 } from '../infrastructure/persistence/localStorageReadingStateRepository'
 import { ResilientBrowserStorage } from '../infrastructure/persistence/resilientBrowserStorage'
+import { createLoadedContentRepository, readBookFile } from '../test/bookFiles'
 import App, { type AppDependencies } from './App'
+
+const loadedContentRepository = await createLoadedContentRepository()
 
 function createDependencies(): AppDependencies {
   return {
-    contentRepository: new StaticContentRepository(),
+    contentRepository: loadedContentRepository,
     readingStateRepository: new LocalStorageReadingStateRepository(
       window.localStorage,
     ),
@@ -365,8 +368,8 @@ describe('Wave 1 core reading journey', () => {
     ).toHaveAttribute('value', '46')
   })
 
-  it('navigates by explicit sequence and renders the newly readable third chapter', () => {
-    const contentRepository = new StaticContentRepository()
+  it('navigates by explicit sequence and renders the newly readable third chapter', async () => {
+    const contentRepository = await createLoadedContentRepository()
     const proseRequest = vi.spyOn(contentRepository, 'getChapterProse')
 
     render(
@@ -719,8 +722,8 @@ describe('Wave 2 catalog discovery and continue-reading parity', () => {
     { bookIndex: 3, readableChapterId: 'chapter-after-reunion' },
   ])(
     'opens the readable third chapter for book index $bookIndex',
-    ({ bookIndex, readableChapterId }) => {
-      const contentRepository = new StaticContentRepository()
+    async ({ bookIndex, readableChapterId }) => {
+      const contentRepository = await createLoadedContentRepository()
       const proseRequest = vi.spyOn(contentRepository, 'getChapterProse')
 
       render(
@@ -969,8 +972,8 @@ describe('Wave 4 Reader Table of Contents & Chapter Position Progress', () => {
     expect(items[1].querySelector('button')?.getAttribute('aria-current')).toBeNull()
   })
 
-  it('opens the readable chapter in the TOC and requests its prose', () => {
-    const contentRepository = new StaticContentRepository()
+  it('opens the readable chapter in the TOC and requests its prose', async () => {
+    const contentRepository = await createLoadedContentRepository()
     const proseRequest = vi.spyOn(contentRepository, 'getChapterProse')
 
     render(
@@ -1077,7 +1080,7 @@ describe('AI Authoring Core V1 isolation', () => {
   })
 
   it('previews a deterministic draft without adding it to the production catalog', async () => {
-    const contentRepository = new StaticContentRepository()
+    const contentRepository = new StaticContentRepository(readBookFile)
     const gatewayHandler = createAuthoringGatewayHandler()
     const authoringGatewayClient = new AuthoringGatewayClientAdapter({
       fetchImpl: async (_input, init) => {
@@ -1103,12 +1106,12 @@ describe('AI Authoring Core V1 isolation', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '開啟創作預覽' }))
-    fireEvent.change(screen.getByLabelText('故事前提'), {
+    fireEvent.change(await screen.findByLabelText('故事前提'), {
       target: { value: '一名守夜人發現城市的鐘每天少響一聲。' },
     })
     fireEvent.click(screen.getByRole('button', { name: '產生草稿預覽' }))
 
-    expect(await screen.findByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
+    expect(await screen.findByText('草稿／尚未發布')).toBeInTheDocument()
     expect(screen.getByText('第 1 章：第1章：火種')).toBeInTheDocument()
     expect(contentRepository.listBooks()).toHaveLength(13)
     expect(
@@ -1122,7 +1125,7 @@ describe('AI Authoring Core V1 isolation', () => {
   })
 
   it('imports the 潮汐檔案 Agent Draft without changing the production catalog', async () => {
-    const contentRepository = new StaticContentRepository()
+    const contentRepository = new StaticContentRepository(readBookFile)
     const initialCatalogCount = contentRepository.listBooks().length
     const agentDraftJson = JSON.stringify({
       title: '潮汐檔案',
@@ -1156,15 +1159,15 @@ describe('AI Authoring Core V1 isolation', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: '開啟創作預覽' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Raw Agent JSON' }), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'AI 回傳的 JSON' }), {
       target: { value: agentDraftJson },
     })
     fireEvent.click(
-      screen.getByRole('button', { name: 'Import Structured Draft' }),
+      screen.getByRole('button', { name: '匯入草稿' }),
     )
 
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
-    expect(screen.getByText('DRAFT / NOT PUBLISHED')).toBeInTheDocument()
+    expect(screen.getByText('草稿／尚未發布')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('草稿標題'), {
       target: { value: '潮汐檔案（本地編輯）' },
@@ -1172,7 +1175,7 @@ describe('AI Authoring Core V1 isolation', () => {
     fireEvent.change(screen.getAllByLabelText('章節正文')[0], {
       target: { value: '本地編輯的第一章正文。' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Chapter' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增章節' }))
     fireEvent.change(screen.getAllByLabelText('章節標題')[3], {
       target: { value: '本地新增章節' },
     })
@@ -1181,12 +1184,12 @@ describe('AI Authoring Core V1 isolation', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '上移第 4 章' }))
     fireEvent.click(screen.getByRole('button', { name: '移除第 2 章' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Re-check Quality' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新檢查品質' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製 JSON' }))
 
     const exported = JSON.parse(
       (screen.getByRole('textbox', {
-        name: 'Draft JSON Export',
+        name: '草稿 JSON 匯出',
       }) as HTMLTextAreaElement).value,
     ) as Record<string, unknown>
     expect(exported).not.toHaveProperty('status')
@@ -2266,7 +2269,7 @@ describe('Wave 4 mobile reader session recovery', () => {
     expect(rawMarker()).toBeNull()
   })
 
-  it('recovers to the first accessible chapter, requesting no locked prose, when the saved ReadingPosition is stale', () => {
+  it('recovers to the first accessible chapter, requesting no locked prose, when the saved ReadingPosition is stale', async () => {
     window.localStorage.setItem(
       READING_STATE_STORAGE_KEY,
       JSON.stringify({
@@ -2284,7 +2287,7 @@ describe('Wave 4 mobile reader session recovery', () => {
       JSON.stringify({ schemaVersion: 1, activeBookId: 'book-tide-city' }),
     )
 
-    const contentRepository = new StaticContentRepository()
+    const contentRepository = await createLoadedContentRepository()
     const proseRequest = vi.spyOn(contentRepository, 'getChapterProse')
 
     render(
@@ -3172,7 +3175,14 @@ describe('Default browser storage failure recovery', () => {
     cleanup()
   })
 
-  it('keeps reading and same-session resume available while warning that data is not durable', () => {
+  it('keeps reading and same-session resume available while warning that data is not durable', async () => {
+    vi.stubGlobal('fetch', async (url: string) =>
+      Response.json(
+        await readBookFile(
+          url.replace('/src/infrastructure/content/', './').replace(/\?.*/, ''),
+        ),
+      ),
+    )
     window.localStorage.clear()
     const localStorageDescriptor = Object.getOwnPropertyDescriptor(
       window,
@@ -3196,7 +3206,7 @@ describe('Default browser storage failure recovery', () => {
       openBookDetail()
       fireEvent.click(screen.getByRole('button', { name: '開始閱讀' }))
       expect(
-        screen.getByRole('heading', { name: '第一章：潮聲來信' }),
+        await screen.findByRole('heading', { name: '第一章：潮聲來信' }),
       ).toBeInTheDocument()
 
       firstMount.unmount()
@@ -3210,6 +3220,7 @@ describe('Default browser storage failure recovery', () => {
         screen.getByText(/重新整理或關閉後將無法還原/),
       ).toBeInTheDocument()
     } finally {
+      vi.unstubAllGlobals()
       if (localStorageDescriptor) {
         Object.defineProperty(window, 'localStorage', localStorageDescriptor)
       } else {

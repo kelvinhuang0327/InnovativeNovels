@@ -6,7 +6,13 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react'
-import { describeFileExport, FILE_EXPORT_ERROR, type TextFileExportPort } from '../../application/export/textFileExportPort'
+import {
+  describeFileExport,
+  encodeBase64,
+  FILE_EXPORT_ERROR,
+  type TextFileExport,
+  type TextFileExportPort,
+} from '../../application/export/textFileExportPort'
 import { JSON_FILE_ACCEPT } from '../../infrastructure/export/jsonFileAccept'
 import { defaultTextFileExportPort } from '../../infrastructure/export/platformTextFileExportAdapter'
 import type {
@@ -19,6 +25,7 @@ import {
 } from '../../application/authoring/continuationPromptBuilder'
 import { importContinuation } from '../../application/authoring/continuationImport'
 import { buildAgentPrompt } from '../../application/authoring/agentPromptBuilder'
+import { buildDraftEpub, UNNAMED_AUTHOR } from '../../application/authoring/draftEpub'
 import { exportDraftJson } from '../../application/authoring/draftExport'
 import { prepareDraftFileRestore } from '../../application/authoring/draftFileRestore'
 import type {
@@ -47,6 +54,7 @@ import {
   buildPortableProjectFileName,
   getPortableProjectByteLength,
   MAX_PORTABLE_PROJECT_FILE_BYTES,
+  toSafeFileName,
   type PortableProjectFilePort,
 } from '../../application/authoring/portableProjectFilePort'
 import type {
@@ -65,6 +73,8 @@ import {
   addDraftChapter,
   moveDraftChapter,
   removeDraftChapter,
+  replaceDraftChapter,
+  restorePreviousDraftChapter,
   updateDraftChapter,
   updateDraftMetadata,
 } from '../../domain/authoring/draftEditing'
@@ -98,7 +108,9 @@ import {
   hasStoryBibleContent,
   type StoryBibleV1,
 } from '../../domain/authoring/storyBible'
+import * as t from './authoringText'
 import { StoryBibleEditor } from './StoryBibleEditor'
+import { ChapterRewritePanel } from './ChapterRewritePanel'
 import { ContinuityReviewPanel } from './ContinuityReviewPanel'
 
 interface AuthoringPreviewScreenProps {
@@ -136,7 +148,7 @@ type ClipboardStatus = 'copying' | 'copied' | 'failed'
 type ClipboardTarget = 'prompt' | 'continuation-prompt' | 'draft' | 'append-candidate'
 
 interface FileExportFeedback {
-  readonly target: 'draft' | 'project' | 'quarantined'
+  readonly target: 'draft' | 'epub' | 'project' | 'quarantined'
   readonly projectId?: string
   readonly role: 'status' | 'alert'
   readonly message: string
@@ -300,9 +312,9 @@ export function AuthoringPreviewScreen({
     projectLoad && !projectLoad.ok ? projectLoad.message : undefined,
   )
   const [projectName, setProjectName] = useState(
-    () => initialProject?.name ?? 'Untitled Project',
+    () => initialProject?.name ?? t.defaultProjectName,
   )
-  const [newProjectName, setNewProjectName] = useState('Untitled Project')
+  const [newProjectName, setNewProjectName] = useState(t.defaultProjectName)
   const restoredSession = projectMode
     ? initialProject?.session
     : sessionRepository?.load()
@@ -563,13 +575,13 @@ export function AuthoringPreviewScreen({
       (project) => project.projectId === nextProjectId,
     )
     if (!targetProject) {
-      setProjectError('選擇的專案不存在，現有專案未變更。')
+      setProjectError(t.projectNotFound)
       return
     }
 
     const nextStore = withActiveProject(currentStore, nextProjectId)
     if (!projectRepository.save(nextStore)) {
-      setProjectError('專案切換保存失敗，現有內容未變更。')
+      setProjectError(t.projectSwitchFailed)
       return
     }
     setProjectStore(nextStore)
@@ -584,7 +596,7 @@ export function AuthoringPreviewScreen({
     }
     const normalizedName = projectName.trim()
     if (normalizedName.length === 0) {
-      setProjectError('Project name cannot be empty.')
+      setProjectError(t.projectNameRequired)
       return
     }
 
@@ -602,7 +614,7 @@ export function AuthoringPreviewScreen({
       ),
     }
     if (!projectRepository.save(nextStore)) {
-      setProjectError('專案重新命名保存失敗。')
+      setProjectError(t.projectRenameFailed)
       return
     }
     setProjectStore(nextStore)
@@ -632,7 +644,7 @@ export function AuthoringPreviewScreen({
     const newProject = created.store.projects[created.store.projects.length - 1]
     setProjectStore(created.store)
     setProjectName(newProject?.name ?? newProjectName.trim())
-    setNewProjectName('Untitled Project')
+    setNewProjectName(t.defaultProjectName)
     setProjectError(undefined)
     restoreProjectSession(newSession)
   }
@@ -650,7 +662,7 @@ export function AuthoringPreviewScreen({
     if (getPortableProjectByteLength(serialized) > MAX_PORTABLE_PROJECT_FILE_BYTES) {
       setFileExportFeedback({
         target: 'project', projectId: project.projectId, role: 'alert',
-        message: 'This project is too large to export safely with the current portable-file limit.',
+        message: t.projectTooLarge,
       })
       return
     }
@@ -663,7 +675,7 @@ export function AuthoringPreviewScreen({
       )
       setFileExportFeedback({
         target: 'project', projectId: project.projectId, role: 'status',
-        message: outcome ? describeFileExport(outcome) : '已開始匯出專案。',
+        message: outcome ? describeFileExport(outcome) : t.projectExportStarted,
       })
       setProjectError(undefined)
     } catch {
@@ -676,24 +688,49 @@ export function AuthoringPreviewScreen({
     }
   }
 
-  const handleExportDraft = async () => {
-    if (!result || isExportBlocked || fileExportInFlight.current || isPortableProjectBusy) return
+  const exportDraftFile = async (target: 'draft' | 'epub', file: TextFileExport) => {
+    if (fileExportInFlight.current || isPortableProjectBusy) return
     fileExportInFlight.current = true
     setIsFileExporting(true)
     setFileExportFeedback(undefined)
     const projectId = projectStore?.activeProjectId
     try {
-      const outcome = await textFileExportPort.exportFile({
-        filename: buildPortableProjectFileName(result.draft.title, 'draft').replace('innovative-novels-project-', 'innovative-novels-draft-'),
-        content: exportDraftJson(result.draft), mimeType: 'application/json',
-      })
-      setFileExportFeedback({ target: 'draft', projectId, role: 'status', message: describeFileExport(outcome) })
+      const outcome = await textFileExportPort.exportFile(file)
+      setFileExportFeedback({ target, projectId, role: 'status', message: describeFileExport(outcome) })
     } catch {
-      setFileExportFeedback({ target: 'draft', projectId, role: 'alert', message: FILE_EXPORT_ERROR })
+      setFileExportFeedback({ target, projectId, role: 'alert', message: FILE_EXPORT_ERROR })
     } finally {
       fileExportInFlight.current = false
       setIsFileExporting(false)
     }
+  }
+
+  const handleExportDraft = () => {
+    if (!result || isExportBlocked) return
+    void exportDraftFile('draft', {
+      filename: buildPortableProjectFileName(result.draft.title, 'draft').replace('innovative-novels-project-', 'innovative-novels-draft-'),
+      content: exportDraftJson(result.draft), mimeType: 'application/json',
+    })
+  }
+
+  const handleExportEpub = () => {
+    if (!result) return
+    const { draft } = result
+    const projectId = projectStore?.activeProjectId
+    const epub = buildDraftEpub(draft, {
+      authorName: publicationPreparation.authorName,
+      draftId: projectId ?? draft.title,
+      modified: new Date(),
+    })
+    if (!epub.ok) {
+      setFileExportFeedback({ target: 'epub', projectId, role: 'alert', message: epub.message })
+      return
+    }
+    void exportDraftFile('epub', {
+      filename: `${toSafeFileName(draft.title) || t.defaultProjectName}.epub`,
+      content: encodeBase64(epub.bytes),
+      mimeType: 'application/epub+zip',
+    })
   }
 
   const handleExportQuarantinedProjects = async () => {
@@ -703,7 +740,7 @@ export function AuthoringPreviewScreen({
     if (!serialized) {
       setFileExportFeedback({
         target: 'quarantined', projectId, role: 'alert',
-        message: '目前沒有可匯出的隔離草稿；本機資料未被刪除。',
+        message: t.quarantinedNothingToExport,
       })
       return
     }
@@ -738,7 +775,7 @@ export function AuthoringPreviewScreen({
     // Blocked selections must say so instead of silently dropping the
     // chosen file; guard on synchronous refs, not busy/submitting state.
     if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
-      fail('目前有其他檔案處理或草稿產生進行中；未讀取所選備份，原有專案未變更，未刪除任何資料，請稍後再選擇。')
+      fail(t.quarantinedSelectionBusy)
       return
     }
     // A pending preview (kept after a confirm failure for retry) must be
@@ -747,15 +784,15 @@ export function AuthoringPreviewScreen({
     // ref (consumed by confirm/cancel), not state, so selecting right
     // after a cancel/confirm is not falsely blocked by stale state.
     if (pendingQuarantinedImportRef.current) {
-      fail('已有待確認的再匯入預覽；請先重試確認或取消目前預覽，再選擇其他備份檔案。原有專案未變更，未刪除任何資料。')
+      fail(t.quarantinedPreviewPending)
       return
     }
     if (files.length !== 1 || !files[0]) {
-      fail('請選擇一份隔離草稿備份 JSON 檔案；原有專案未變更。')
+      fail(t.quarantinedOneFileOnly)
       return
     }
     if (files[0].size > MAX_PORTABLE_PROJECT_FILE_BYTES) {
-      fail('JSON 檔案超過 15 MB，未匯入；原有專案未變更。')
+      fail(t.quarantinedFileTooLarge)
       return
     }
     const fileName = files[0].name
@@ -775,7 +812,7 @@ export function AuthoringPreviewScreen({
       }
       const preview = projectRepository.previewQuarantinedImport(read.text)
       if (!preview.ok) {
-        fail('無法再匯入隔離草稿備份，原有專案未變更。')
+        fail(t.quarantinedUnreadable)
         return
       }
       // Preview only (with per-entry recoverability prediction): storage
@@ -784,7 +821,7 @@ export function AuthoringPreviewScreen({
       pendingQuarantinedImportRef.current = pendingImport
       setPendingQuarantinedImport(pendingImport)
     } catch {
-      fail('無法安全再匯入隔離草稿備份；原有專案未變更，請重試。')
+      fail(t.quarantinedReadFailed)
     } finally {
       projectFileImportInFlight.current = false
       setIsPortableProjectBusy(false)
@@ -799,7 +836,7 @@ export function AuthoringPreviewScreen({
       target: 'quarantined',
       projectId: projectStore.activeProjectId,
       role: 'status',
-      message: '已取消再匯入隔離草稿備份；原有專案未變更，未刪除任何資料。',
+      message: t.quarantinedCancelled,
     })
   }
 
@@ -814,7 +851,7 @@ export function AuthoringPreviewScreen({
     // confirm keeps the preview and says so instead of silently
     // doing nothing.
     if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
-      fail('目前有其他檔案處理或草稿產生進行中，未再匯入；預覽已保留，可稍後重試確認或取消。原有專案未變更，未刪除任何資料。')
+      fail(t.quarantinedConfirmBusy)
       return
     }
     // Consume the preview synchronously so a stale second confirm cannot
@@ -827,7 +864,7 @@ export function AuthoringPreviewScreen({
       const loaded = projectRepository.load()
       if (!loaded.ok) {
         pendingQuarantinedImportRef.current = pending
-        fail(`${loaded.message} 預覽已保留，可直接重試或取消。`)
+        fail(t.quarantinedPreviewKept(loaded.message))
         return
       }
       const imported = projectRepository.importQuarantinedProjects(
@@ -836,7 +873,7 @@ export function AuthoringPreviewScreen({
       )
       if (!imported.ok) {
         pendingQuarantinedImportRef.current = pending
-        fail('無法再匯入隔離草稿備份，原有專案未變更；預覽已保留，可直接重試或取消。')
+        fail(t.quarantinedImportFailed)
         return
       }
 
@@ -871,17 +908,11 @@ export function AuthoringPreviewScreen({
         projectId: imported.store.activeProjectId,
         role: 'status',
         message:
-          recoveredCount > 0
-            ? `已再匯入 ${recoveredCount} 個隔離草稿並加入專案庫${
-                imported.stillQuarantinedCount > 0
-                  ? `；另有 ${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`
-                  : '。'
-              }`
-            : `備份中沒有可回復的草稿；${imported.stillQuarantinedCount} 個仍損壞，已保留隔離，未被刪除。`,
+          t.quarantinedImported(recoveredCount, imported.stillQuarantinedCount),
       })
     } catch {
       pendingQuarantinedImportRef.current = pending
-      fail('無法安全再匯入隔離草稿備份；原有專案未變更，預覽已保留，可直接重試或取消。')
+      fail(t.quarantinedConfirmFailed)
     }
   }
 
@@ -902,17 +933,17 @@ export function AuthoringPreviewScreen({
     // chosen file. The existing preview is kept until a new selection
     // is actually read (clearDraftFilePreview below).
     if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
-      setProjectError('目前有其他檔案處理或草稿產生進行中；未讀取所選檔案，原有作品保留，請稍後再選擇。')
+      setProjectError(t.importBusy)
       return
     }
     clearDraftFilePreview()
     setProjectError(undefined)
     if (files.length !== 1 || !files[0]) {
-      setProjectError('Please select exactly one project or draft JSON file.')
+      setProjectError(t.importOneFileOnly)
       return
     }
     if (files[0].size > MAX_PORTABLE_PROJECT_FILE_BYTES) {
-      setProjectError('JSON 檔案超過 15 MB，未匯入；原有作品保留。')
+      setProjectError(t.importFileTooLarge)
       return
     }
 
@@ -956,7 +987,7 @@ export function AuthoringPreviewScreen({
         (project) => project.projectId === imported.importedProjectId,
       )
       if (!importedProject) {
-        setProjectError('The imported project could not be found after saving.')
+        setProjectError(t.importedProjectMissing)
         return
       }
       setProjectStore(imported.store)
@@ -965,7 +996,7 @@ export function AuthoringPreviewScreen({
       setProjectError(undefined)
     } catch {
       if (request === projectFileImportRequest.current) {
-        setProjectError('The imported project could not be loaded safely. Existing projects were not changed.')
+        setProjectError(t.importProjectFailed)
       }
     } finally {
       projectFileImportInFlight.current = false
@@ -982,7 +1013,7 @@ export function AuthoringPreviewScreen({
     // confirm in the same batch as submitting must not import while
     // generation is in flight.
     if (projectFileImportInFlight.current || fileExportInFlight.current || isSubmittingRef.current) {
-      setProjectError('目前有其他檔案處理或草稿產生進行中，未匯入；草稿預覽已保留，可稍後重試確認或取消。原有作品保留。')
+      setProjectError(t.draftFileConfirmBusy)
       return
     }
     // Consume the preview synchronously so two clicks before React renders save only once;
@@ -992,7 +1023,7 @@ export function AuthoringPreviewScreen({
       const loaded = projectRepository.load()
       if (!loaded.ok) {
         draftFilePreviewRef.current = draft
-        setProjectError(`${loaded.message} 草稿預覽已保留，可直接重試或取消。`)
+        setProjectError(t.draftFilePreviewKept(loaded.message))
         return
       }
       const session: AuthoringSession = {
@@ -1003,7 +1034,7 @@ export function AuthoringPreviewScreen({
       const created = projectRepository.createProject(loaded.store, draft.title, session, { requirePersistence: true })
       if (!created.ok) {
         draftFilePreviewRef.current = draft
-        setProjectError(`無法另存匯入專案：${created.message} 原有作品保留；草稿預覽已保留，可直接重試或取消。`)
+        setProjectError(t.draftFileNotSaved(created.message))
         return
       }
       const imported = getActiveProject(created.store)
@@ -1013,7 +1044,7 @@ export function AuthoringPreviewScreen({
       setProjectError(undefined)
     } catch {
       draftFilePreviewRef.current = draft
-      setProjectError('無法安全保存匯入專案；原有作品保留，草稿預覽已保留，可直接重試或取消。')
+      setProjectError(t.draftFileSaveFailed)
     }
   }
 
@@ -1162,7 +1193,7 @@ export function AuthoringPreviewScreen({
       setAppendBuildResult(undefined)
       setQualityIsStale(false)
     } catch {
-      setErrorMessage('創作預覽暫時無法處理。')
+      setErrorMessage(t.previewFailed)
     } finally {
       isSubmittingRef.current = false
       setIsSubmitting(false)
@@ -1211,7 +1242,7 @@ export function AuthoringPreviewScreen({
     setClipboardStatus('copying')
     try {
       if (!clipboardPort) {
-        throw new Error('Clipboard capability unavailable.')
+        throw new Error(t.clipboardUnavailable)
       }
       await clipboardPort.writeText(text)
       setClipboardStatus('copied')
@@ -1313,7 +1344,7 @@ export function AuthoringPreviewScreen({
         emptySession,
       )
       if (!projectRepository.save(nextStore)) {
-        setProjectError('目前專案無法清除，原有內容未變更。')
+        setProjectError(t.projectClearFailed)
         return
       }
       setProjectStore(nextStore)
@@ -1353,7 +1384,7 @@ export function AuthoringPreviewScreen({
     setContinuationImportErrors([])
 
     if (!continuationSelectionBook) {
-      setErrorMessage('請先選擇要開始續寫的 published book。')
+      setErrorMessage(t.publishedBookRequired)
       return
     }
 
@@ -1363,7 +1394,7 @@ export function AuthoringPreviewScreen({
     )
     if (!snapshot) {
       setErrorMessage(
-        'PUBLISHED_BOOK_MALFORMED: published book 缺少有效的 catalog metadata，無法開始續寫。',
+        t.publishedBookMalformed,
       )
       return
     }
@@ -1408,7 +1439,7 @@ export function AuthoringPreviewScreen({
     if (
       hasMateriallyDifferentSession &&
       !window.confirm(
-        '目前已有 Authoring Draft 或 session。開始此 published book continuation 會取代它，是否繼續？',
+        t.confirmReplaceSession,
       )
     ) {
       return
@@ -1418,7 +1449,7 @@ export function AuthoringPreviewScreen({
     try {
       baseFingerprint = await fingerprintPublishedBook(snapshot)
     } catch {
-      setErrorMessage('無法建立 published book 的 deterministic base fingerprint。')
+      setErrorMessage(t.publishedFingerprintFailed)
       return
     }
 
@@ -1475,13 +1506,13 @@ export function AuthoringPreviewScreen({
     return (
       <section aria-labelledby="authoring-project-error-heading" className="authoring-screen">
         <h1 id="authoring-project-error-heading" className="screen-heading">
-          Authoring Projects
+          {t.projectsHeading}
         </h1>
         <p className="authoring-error" role="alert">
-          {projectError ?? 'Authoring project library could not be loaded safely.'}
+          {projectError ?? t.projectLibraryLoadFailed}
         </p>
         <button className="button-secondary" onClick={onBack} type="button">
-          返回閱讀目錄
+          {t.back}
         </button>
       </section>
     )
@@ -1503,28 +1534,27 @@ export function AuthoringPreviewScreen({
     <section aria-labelledby="authoring-heading" className="authoring-screen">
       <div className="actions authoring-navigation">
         <button className="button-secondary" onClick={onBack} type="button">
-          返回閱讀目錄
+          {t.back}
         </button>
         <button
           className="button-secondary"
           onClick={handleClearSession}
           type="button"
         >
-          Clear Draft / Start New
+          {t.clearDraft}
         </button>
       </div>
 
       {projectMode && projectStore && (
         <section aria-labelledby="authoring-project-library-heading" className="agent-exchange-panel">
-          <h2 id="authoring-project-library-heading">Authoring Projects</h2>
+          <h2 id="authoring-project-library-heading">{t.projectsHeading}</h2>
           {quarantinedProjectCount > 0 && (
             <p className="authoring-error" role="alert">
-              有 {quarantinedProjectCount}{' '}
-              個損壞的草稿專案無法開啟，已隔離保留於本機儲存中，未被刪除；其他專案可正常使用。
+              {t.quarantinedNotice(quarantinedProjectCount)}
             </p>
           )}
           {(quarantinedProjectCount > 0 || portableProjectFilePort) && (
-            <div aria-label="隔離草稿備份" className="authoring-file-export" role="group">
+            <div aria-label={t.quarantinedBackup} className="authoring-file-export" role="group">
               {visibleFileExportFeedback?.target === 'quarantined' && exportFeedback}
               {quarantinedProjectCount > 0 && (
                 <button
@@ -1533,16 +1563,16 @@ export function AuthoringPreviewScreen({
                   onClick={() => void handleExportQuarantinedProjects()}
                   type="button"
                 >
-                  匯出隔離草稿備份 JSON
+                  {t.exportQuarantined}
                 </button>
               )}
               {portableProjectFilePort && (
                 <label className="button-secondary" htmlFor="quarantined-project-file">
-                  匯入隔離草稿備份 JSON
+                  {t.importQuarantined}
                   <input
                     accept={JSON_FILE_ACCEPT}
                     aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
-                    aria-label="匯入隔離草稿備份檔案"
+                    aria-label={t.importQuarantinedFile}
                     disabled={isPortableProjectBusy || isFileExporting || isSubmitting || pendingQuarantinedImport !== undefined}
                     id="quarantined-project-file"
                     onChange={(event) => void handleImportQuarantinedProjects(event)}
@@ -1551,53 +1581,35 @@ export function AuthoringPreviewScreen({
                 </label>
               )}
               {pendingQuarantinedImport && (
-                <div aria-label="隔離草稿再匯入預覽" role="group">
+                <div aria-label={t.quarantinedPreview} role="group">
                   <p role="status">
-                    預覽：{pendingQuarantinedImport.fileName} 共{' '}
-                    {pendingQuarantinedImport.entries.length}{' '}
-                    個隔離草稿（
-                    {pendingQuarantinedImport.entries
-                      .map(
-                        (entry) =>
-                          `${entry.name}（${entry.recoverable ? '預判可回復' : '預判仍損壞'}）`,
-                      )
-                      .join('、')}
-                    ）；預判{' '}
-                    {
-                      pendingQuarantinedImport.entries.filter(
-                        (entry) => entry.recoverable,
-                      ).length
-                    }{' '}
-                    個可回復、
-                    {
-                      pendingQuarantinedImport.entries.filter(
-                        (entry) => !entry.recoverable,
-                      ).length
-                    }{' '}
-                    個仍損壞。尚未寫入；確認後可回復者加入專案庫，仍損壞者保留隔離，未被刪除。
+                    {t.quarantinedPreviewSummary(
+                      pendingQuarantinedImport.fileName,
+                      pendingQuarantinedImport.entries,
+                    )}
                   </p>
                   <button
                     disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
                     onClick={handleConfirmQuarantinedImport}
                     type="button"
                   >
-                    確認再匯入隔離草稿
+                    {t.confirmQuarantinedImport}
                   </button>
                   <button
                     disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
                     onClick={handleCancelQuarantinedImport}
                     type="button"
                   >
-                    取消再匯入
+                    {t.cancelQuarantinedImport}
                   </button>
                 </div>
               )}
             </div>
           )}
           <label className="authoring-field" htmlFor="authoring-current-project">
-            Current Project
+            {t.currentProject}
             <select
-              aria-label="Current Project"
+              aria-label={t.currentProject}
               id="authoring-current-project"
               onChange={(event) => handleProjectSwitch(event.target.value)}
               value={projectStore.activeProjectId}
@@ -1610,32 +1622,32 @@ export function AuthoringPreviewScreen({
             </select>
           </label>
           <label className="authoring-field" htmlFor="authoring-project-name">
-            Project name
+            {t.projectName}
             <input
-              aria-label="Project name"
+              aria-label={t.projectName}
               id="authoring-project-name"
               onChange={(event) => setProjectName(event.target.value)}
               value={projectName}
             />
           </label>
           <button onClick={handleRenameProject} type="button">
-            Rename Project
+            {t.renameProject}
           </button>
           <label className="authoring-field" htmlFor="authoring-new-project-name">
-            New project name
+            {t.newProjectName}
             <input
-              aria-label="New project name"
+              aria-label={t.newProjectName}
               id="authoring-new-project-name"
               onChange={(event) => setNewProjectName(event.target.value)}
               value={newProjectName}
             />
           </label>
           <button onClick={handleCreateProject} type="button">
-            New Project
+            {t.createProject}
           </button>
           {portableProjectFilePort && (
             <div className="actions authoring-file-export-actions">
-              <div aria-label="專案檔案匯出" className="authoring-file-export" role="group">
+              <div aria-label={t.projectFileExport} className="authoring-file-export" role="group">
                 {visibleFileExportFeedback?.target === 'project' && exportFeedback}
                 <button
                   aria-describedby={visibleFileExportFeedback?.target === 'project' ? 'authoring-project-export-feedback' : undefined}
@@ -1643,14 +1655,14 @@ export function AuthoringPreviewScreen({
                   onClick={() => void handleExportProject()}
                   type="button"
                 >
-                  Export Current Project
+                  {t.exportProject}
                 </button>
               </div>
               <label className="button-secondary" htmlFor="portable-project-file">
-                Import Project / Draft JSON
+                {t.importProject}
                 <input
                   accept={JSON_FILE_ACCEPT}
-                  aria-label="Import Project file"
+                  aria-label={t.importProjectFile}
                   disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
                   id="portable-project-file"
                   onChange={(event) => void handleImportProject(event)}
@@ -1660,13 +1672,13 @@ export function AuthoringPreviewScreen({
             </div>
           )}
           {portableProjectFilePort && (
-            <p>可選擇完整專案或匯出的草稿 JSON。草稿先預覽，確認後另存新專案；原有作品保留。</p>
+            <p>{t.importProjectHint}</p>
           )}
           {draftFilePreview && (
             <section aria-labelledby="draft-file-preview-heading" className="draft-file-import-preview" role="region">
-              <h3 id="draft-file-preview-heading">草稿 JSON 還原預覽</h3>
+              <h3 id="draft-file-preview-heading">{t.draftFilePreview}</h3>
               <p><strong>{draftFilePreview.title}</strong></p>
-              <p>{draftFilePreview.categoryLabel} · 共 {draftFilePreview.chapters.length} 章。確認後會完整另存；以下顯示前 6 章的正文摘要。</p>
+              <p>{t.draftFileSummary(draftFilePreview.categoryLabel, draftFilePreview.chapters.length)}</p>
               <ol>
                 {draftFilePreview.chapters.slice(0, 6).map((chapter) => (
                   <li key={chapter.sequence}>
@@ -1676,8 +1688,8 @@ export function AuthoringPreviewScreen({
                 ))}
               </ol>
               <div className="actions">
-                <button disabled={isPortableProjectBusy || isFileExporting || isSubmitting} onClick={handleConfirmDraftFileRestore} type="button">確認另存新專案</button>
-                <button className="button-secondary" onClick={() => { clearDraftFilePreview(); setProjectError(undefined) }} type="button">取消匯入</button>
+                <button disabled={isPortableProjectBusy || isFileExporting || isSubmitting} onClick={handleConfirmDraftFileRestore} type="button">{t.confirmDraftFile}</button>
+                <button className="button-secondary" onClick={() => { clearDraftFilePreview(); setProjectError(undefined) }} type="button">{t.cancelDraftFile}</button>
               </div>
             </section>
           )}
@@ -1689,22 +1701,21 @@ export function AuthoringPreviewScreen({
         </section>
       )}
 
-      <p className="eyebrow">Authoring Foundation</p>
+      <p className="eyebrow">{t.eyebrow}</p>
       <h1 className="screen-heading" id="authoring-heading">
-        AI 創作預覽
+        {t.heading}
       </h1>
       <p className="screen-copy">
-        輸入一份創作規格，產生可交給外部 Agent 的提示，匯入結構化 JSON，
-        並在本地編輯、檢查與匯出尚未發佈的草稿。
+        {t.intro}
       </p>
       <p className="authoring-provider-note" role="status">
         {previewProviderName
-          ? `已設定本機模型 ${previewProviderName}；服務可用性將於生成時確認。`
-          : 'Draft provider / AI provider not connected'}
+          ? t.providerConfigured(previewProviderName)
+          : t.providerNotConnected}
       </p>
       {!previewGenerationAvailable && (
         <p className="authoring-provider-note" role="status">
-          尚未接通本機 AI backend；草稿預覽目前不可用。請匯入草稿，再使用本地編輯、檢查與匯出功能。
+          {t.backendUnavailable}
         </p>
       )}
 
@@ -1714,30 +1725,32 @@ export function AuthoringPreviewScreen({
           className="agent-exchange-panel"
         >
           <h2 id="published-book-continuation-heading">
-            Continue Published Book
+            {t.continuePublishedBook}
           </h2>
           <p>
-            從目前 production 的完整章節建立本地 Authoring Draft；不會修改或發佈 production。
+            {t.continuePublishedHint}
           </p>
           <label className="authoring-field" htmlFor="published-book-selection">
-            Published Book
+            {t.publishedBook}
             <select
               id="published-book-selection"
               onChange={(event) => setPublishedBookSelection(event.target.value)}
               value={publishedBookSelection}
             >
-              <option value="">選擇要續寫的書</option>
+              <option value="">{t.choosePublishedBook}</option>
               {productionBooks.map(({ book, chapters }) => (
                 <option key={book.id} value={book.id}>
-                  {book.title}（已出版 {chapters.length} 章）
+                  {t.publishedBookOption(book.title, chapters.length)}
                 </option>
               ))}
             </select>
           </label>
           {continuationSelectionBook && (
             <p className="authoring-draft-status" role="status">
-              將載入「{continuationSelectionBook.book.title}」的{' '}
-              {continuationSelectionBook.chapters.length} 章；既有章節正文與順序會完整保留。
+              {t.publishedBookWillLoad(
+                continuationSelectionBook.book.title,
+                continuationSelectionBook.chapters.length,
+              )}
             </p>
           )}
           <button
@@ -1745,11 +1758,11 @@ export function AuthoringPreviewScreen({
             onClick={() => void handleContinuePublishedBook()}
             type="button"
           >
-            Continue Published Book
+            {t.continuePublishedBook}
           </button>
           {basePublishedBookFingerprint && targetPublishedBookId && (
             <p className="authoring-provider-note" role="status">
-              Base fingerprint captured for {targetPublishedBookId}：{basePublishedBookFingerprint}
+              {t.publishedFingerprint(targetPublishedBookId, basePublishedBookFingerprint)}
             </p>
           )}
         </section>
@@ -1757,7 +1770,7 @@ export function AuthoringPreviewScreen({
 
       <form className="authoring-form" onSubmit={handleSubmit}>
         <label className="authoring-field" htmlFor="authoring-premise">
-          故事前提
+          {t.premise}
           <textarea
             id="authoring-premise"
             onChange={(event) =>
@@ -1766,13 +1779,13 @@ export function AuthoringPreviewScreen({
                 premise: event.target.value,
               }))
             }
-            placeholder="例如：一名守夜人發現城市的鐘每天少響一聲。"
+            placeholder={t.premisePlaceholder}
             value={spec.premise}
           />
         </label>
 
         <label className="authoring-field" htmlFor="authoring-genre">
-          故事分類
+          {t.genre}
           <input
             id="authoring-genre"
             onChange={(event) =>
@@ -1786,7 +1799,7 @@ export function AuthoringPreviewScreen({
         </label>
 
         <label className="authoring-field" htmlFor="authoring-title-hint">
-          工作標題提示（選填）
+          {t.titleHint}
           <input
             id="authoring-title-hint"
             onChange={(event) =>
@@ -1800,7 +1813,7 @@ export function AuthoringPreviewScreen({
         </label>
 
         <label className="authoring-field" htmlFor="authoring-instructions">
-          額外創作指示（選填）
+          {t.instructions}
           <textarea
             id="authoring-instructions"
             onChange={(event) =>
@@ -1814,7 +1827,7 @@ export function AuthoringPreviewScreen({
         </label>
 
         <label className="authoring-field" htmlFor="authoring-chapter-count">
-          預覽章節數（1–6）
+          {t.chapterCount}
           <input
             id="authoring-chapter-count"
             max={6}
@@ -1835,10 +1848,10 @@ export function AuthoringPreviewScreen({
 
         <div className="actions authoring-form-actions">
           <button onClick={handleGeneratePrompt} type="button">
-            Generate Agent Prompt
+            {t.generateAgentPrompt}
           </button>
           <button disabled={isSubmitting || !previewGenerationAvailable} type="submit">
-            {isSubmitting ? '產生中…' : '產生草稿預覽'}
+            {isSubmitting ? t.generatingDraft : t.generateDraft}
           </button>
         </div>
       </form>
@@ -1888,14 +1901,14 @@ export function AuthoringPreviewScreen({
 
       {agentPrompt && (
         <section aria-labelledby="agent-prompt-heading" className="agent-exchange-panel">
-          <h2 id="agent-prompt-heading">Agent Prompt</h2>
+          <h2 id="agent-prompt-heading">{t.agentPromptHeading}</h2>
           <p>
-            請將下方提示貼給任一 capable external Agent，要求對方只回傳 raw JSON。
+            {t.agentPromptHint}
           </p>
           <label className="authoring-field" htmlFor="agent-prompt-output">
-            Generated Agent Prompt
+            {t.agentPromptOutput}
             <textarea
-              aria-label="Generated Agent Prompt"
+              aria-label={t.agentPromptOutput}
               id="agent-prompt-output"
               readOnly
               value={agentPrompt}
@@ -1907,16 +1920,16 @@ export function AuthoringPreviewScreen({
               onClick={() => void handleCopy(agentPrompt, 'prompt')}
               type="button"
             >
-              Copy Agent Prompt
+              {t.copyAgentPrompt}
             </button>
             {clipboardStatus === 'copied' && clipboardTarget === 'prompt' && (
               <p className="authoring-copy-status" role="status">
-                Prompt copied.
+                {t.agentPromptCopied}
               </p>
             )}
             {clipboardStatus === 'failed' && clipboardTarget === 'prompt' && (
               <p className="authoring-error" role="alert">
-                無法自動複製，請選取下方提示文字手動複製。
+                {t.agentPromptCopyFailed}
               </p>
             )}
           </div>
@@ -1924,29 +1937,29 @@ export function AuthoringPreviewScreen({
       )}
 
       <section aria-labelledby="agent-import-heading" className="agent-exchange-panel">
-        <h2 id="agent-import-heading">Structured Draft Import</h2>
+        <h2 id="agent-import-heading">{t.draftImportHeading}</h2>
         <p>
-          將外部 Agent 的完整回應貼上。V1 只接受 raw JSON object；不要貼上說明文字或 Markdown code fence。
+          {t.draftImportHint}
         </p>
         {projectRepository && portableProjectFilePort && (
-          <p>此處會替換目前草稿與故事設定。還原備份請使用上方 Import Project / Draft JSON，先預覽再另存新專案。</p>
+          <p>{t.draftImportRestoreHint}</p>
         )}
         <form onSubmit={handleImportDraft}>
           <label className="authoring-field" htmlFor="agent-draft-json">
-            Raw Agent JSON
+            {t.agentJson}
             <textarea
-              aria-label="Raw Agent JSON"
+              aria-label={t.agentJson}
               id="agent-draft-json"
               onChange={(event) => setRawAgentDraft(event.target.value)}
-              placeholder={'{"title":"小說名稱","genre":"類型","chapters":[]}' }
+              placeholder={t.agentJsonPlaceholder}
               value={rawAgentDraft}
             />
           </label>
-          <button type="submit">Import Structured Draft</button>
+          <button type="submit">{t.importDraft}</button>
         </form>
         {importErrors.length > 0 && (
           <div className="authoring-error" role="alert">
-            <p>Import validation failed. The previous accepted Draft was preserved.</p>
+            <p>{t.draftImportFailed}</p>
             <ul>
               {importErrors.map((error, index) => (
                 <li key={`${error.code}-${error.path ?? index}`}>
@@ -1962,29 +1975,29 @@ export function AuthoringPreviewScreen({
         <section aria-labelledby="draft-preview-heading" className="draft-preview">
           <div className="draft-preview-header">
             <div>
-              <p className="authoring-draft-status">DRAFT / NOT PUBLISHED</p>
+              <p className="authoring-draft-status">{t.draftBadge}</p>
               <p className="authoring-provider-note">
                 {result.source === 'agent-import'
-                  ? '來源：外部 Agent JSON（本地匯入）'
+                  ? t.sourceAgentImport
                   : result.source === 'continuation-import'
-                    ? '來源：外部 Continuation JSON（本地附加）'
+                    ? t.sourceContinuationImport
                   : result.source === 'published-book-import'
-                    ? '來源：published production book（本地續寫 Draft）'
+                    ? t.sourcePublishedBook
                   : result.source === 'restored-session'
-                    ? '來源：本地 authoring session restore'
-                    : `Provider: ${result.providerName}`}
+                    ? t.sourceRestoredSession
+                    : t.sourceProvider(result.providerName)}
               </p>
             </div>
             <div>
               <p className="authoring-quality-status" role="status">
-                品質檢查：{qualityIsStale ? 'STALE' : result.draft.quality.status}
+                {t.qualityCheck(qualityIsStale ? 'STALE' : result.draft.quality.status)}
               </p>
               <p className="authoring-quality-status">
-                驗證狀態：{currentQuality.hardFailures.length === 0 ? 'PASS' : 'FAIL'}
+                {t.validationState(currentQuality.hardFailures.length === 0 ? 'PASS' : 'FAIL')}
               </p>
               {qualityIsStale && (
                 <p className="authoring-quality-stale" role="status">
-                  草稿已變更，品質結果需要重新檢查。
+                  {t.qualityStaleNotice}
                 </p>
               )}
             </div>
@@ -1992,11 +2005,11 @@ export function AuthoringPreviewScreen({
 
           <h2 id="draft-preview-heading">{result.draft.title}</h2>
           <p className="authoring-category">
-            分類：{result.draft.categoryLabel}
+            {t.draftCategory(result.draft.categoryLabel)}
           </p>
           <div className="authoring-draft-fields">
             <label className="authoring-field" htmlFor="draft-title">
-              草稿標題
+              {t.draftTitle}
               <input
                 aria-describedby="draft-validation-feedback"
                 aria-invalid={currentQuality.hardFailures.some(
@@ -2012,7 +2025,7 @@ export function AuthoringPreviewScreen({
               />
             </label>
             <label className="authoring-field" htmlFor="draft-genre">
-              草稿分類／Genre
+              {t.draftGenre}
               <input
                 aria-describedby="draft-validation-feedback"
                 aria-invalid={currentQuality.hardFailures.some(
@@ -2033,7 +2046,7 @@ export function AuthoringPreviewScreen({
 
           <div className="actions authoring-review-actions">
             <button onClick={handleRecheckQuality} type="button">
-              Re-check Quality
+              {t.recheckQuality}
             </button>
           </div>
 
@@ -2041,13 +2054,13 @@ export function AuthoringPreviewScreen({
             aria-labelledby="continuation-heading"
             className="agent-exchange-panel"
           >
-            <h3 id="continuation-heading">Continue with Agent</h3>
+            <h3 id="continuation-heading">{t.continuationHeading}</h3>
             <p>
-              只為目前有效 Draft 產生下一段章節提示；這個流程不會呼叫外部模型，也不會改寫既有章節。
+              {t.continuationHint}
             </p>
             {currentQuality.hardFailures.length > 0 ? (
               <p role="status">
-                目前 Draft 有硬性驗證失敗，請先修正後再使用續寫。
+                {t.continuationBlocked}
               </p>
             ) : (
               <>
@@ -2055,7 +2068,7 @@ export function AuthoringPreviewScreen({
                   className="authoring-field"
                   htmlFor="continuation-chapter-count"
                 >
-                  Requested next chapters（1–5）
+                  {t.continuationCount}
                   <input
                     id="continuation-chapter-count"
                     max={MAX_CONTINUATION_CHAPTER_COUNT}
@@ -2072,7 +2085,7 @@ export function AuthoringPreviewScreen({
                     onClick={handleGenerateContinuationPrompt}
                     type="button"
                   >
-                    Generate Continuation Prompt
+                    {t.generateContinuationPrompt}
                   </button>
                 </div>
                 {continuationPrompt && (
@@ -2081,9 +2094,9 @@ export function AuthoringPreviewScreen({
                       className="authoring-field"
                       htmlFor="continuation-prompt-output"
                     >
-                      Generated Continuation Prompt
+                      {t.continuationPromptOutput}
                       <textarea
-                        aria-label="Generated Continuation Prompt"
+                        aria-label={t.continuationPromptOutput}
                         id="continuation-prompt-output"
                         readOnly
                         value={continuationPrompt}
@@ -2100,18 +2113,18 @@ export function AuthoringPreviewScreen({
                         }
                         type="button"
                       >
-                        Copy Continuation Prompt
+                        {t.copyContinuationPrompt}
                       </button>
                       {clipboardStatus === 'copied' &&
                         clipboardTarget === 'continuation-prompt' && (
                           <p className="authoring-copy-status" role="status">
-                            Continuation prompt copied.
+                            {t.continuationPromptCopied}
                           </p>
                         )}
                       {clipboardStatus === 'failed' &&
                         clipboardTarget === 'continuation-prompt' && (
                           <p className="authoring-error" role="alert">
-                            無法自動複製，請選取下方續寫提示文字手動複製。
+                            {t.continuationPromptCopyFailed}
                           </p>
                         )}
                     </div>
@@ -2122,23 +2135,23 @@ export function AuthoringPreviewScreen({
                     className="authoring-field"
                     htmlFor="continuation-json"
                   >
-                    Raw Continuation JSON
+                    {t.continuationJson}
                     <textarea
-                      aria-label="Raw Continuation JSON"
+                      aria-label={t.continuationJson}
                       id="continuation-json"
                       onChange={(event) =>
                         setRawContinuationJson(event.target.value)
                       }
-                      placeholder={'{"chapters":[{"sequence":4,"title":"下一章","prose":"正文"}]}' }
+                      placeholder={t.continuationJsonPlaceholder}
                       value={rawContinuationJson}
                     />
                   </label>
-                  <button type="submit">Import Continuation</button>
+                  <button type="submit">{t.importContinuationButton}</button>
                 </form>
                 {continuationImportErrors.length > 0 && (
                   <div className="authoring-error" role="alert">
                     <p>
-                      Continuation validation failed. The previous accepted Draft was preserved.
+                      {t.continuationImportFailed}
                     </p>
                     <ul>
                       {continuationImportErrors.map((error, index) => (
@@ -2153,11 +2166,26 @@ export function AuthoringPreviewScreen({
             )}
           </section>
 
+          <ChapterRewritePanel
+            clipboardPort={clipboardPort}
+            draft={result.draft}
+            key={projectStore?.activeProjectId}
+            onReplace={(sequence, version) =>
+              updateCurrentDraft((draft) => replaceDraftChapter(draft, sequence, version))
+            }
+            onRestore={(sequence) =>
+              updateCurrentDraft((draft) => restorePreviousDraftChapter(draft, sequence))
+            }
+            publishedChapterCount={selectedPublishedBook?.chapters.length ?? 0}
+            spec={spec}
+            storyBible={storyBible}
+          />
+
           <section aria-labelledby="hard-failures-heading">
-            <h3 id="hard-failures-heading">HARD_VALIDATION_FAILURE</h3>
+            <h3 id="hard-failures-heading">{t.hardFailuresHeading}</h3>
             <div id="draft-validation-feedback">
               {currentQuality.hardFailures.length === 0 ? (
-                <p>沒有硬性驗證失敗。</p>
+                <p>{t.noHardFailures}</p>
               ) : (
                 <ul>
                   {currentQuality.hardFailures.map((issue) => (
@@ -2171,9 +2199,9 @@ export function AuthoringPreviewScreen({
           </section>
 
           <section aria-labelledby="quality-warnings-heading">
-            <h3 id="quality-warnings-heading">QUALITY_WARNING</h3>
+            <h3 id="quality-warnings-heading">{t.qualityWarningsHeading}</h3>
             {currentQuality.warnings.length === 0 ? (
-              <p>沒有品質警告。</p>
+              <p>{t.noQualityWarnings}</p>
             ) : (
               <ul>
                 {currentQuality.warnings.map((issue) => (
@@ -2187,17 +2215,17 @@ export function AuthoringPreviewScreen({
 
           <section aria-labelledby="draft-chapters-heading">
             <div className="draft-section-heading">
-              <h3 id="draft-chapters-heading">草稿章節</h3>
+              <h3 id="draft-chapters-heading">{t.chaptersHeading}</h3>
               <button
                 onClick={() => updateCurrentDraft((draft) => addDraftChapter(draft))}
                 type="button"
               >
-                Add Chapter
+                {t.addChapter}
               </button>
             </div>
             {result.draft.chapters.length === 0 ? (
               <p className="authoring-error" role="alert">
-                目前沒有章節，草稿無法通過驗證。請新增章節。
+                {t.noChapters}
               </p>
             ) : (
               <ol className="draft-chapter-list">
@@ -2217,11 +2245,11 @@ export function AuthoringPreviewScreen({
                     <li className="draft-chapter-editor" key={chapter.sequence}>
                       <div className="draft-chapter-editor-header">
                         <h4>
-                          第 {chapter.sequence} 章：{chapter.title}
+                          {t.chapterHeading(chapter.sequence, chapter.title)}
                         </h4>
                         <div className="actions draft-chapter-actions">
                           <button
-                            aria-label={`上移第 ${chapter.sequence} 章`}
+                            aria-label={t.moveChapterUp(chapter.sequence)}
                             disabled={chapter.sequence === 1}
                             onClick={() =>
                               updateCurrentDraft((draft) =>
@@ -2230,10 +2258,10 @@ export function AuthoringPreviewScreen({
                             }
                             type="button"
                           >
-                            Move Up
+                            {t.moveUp}
                           </button>
                           <button
-                            aria-label={`下移第 ${chapter.sequence} 章`}
+                            aria-label={t.moveChapterDown(chapter.sequence)}
                             disabled={chapter.sequence === result.draft.chapters.length}
                             onClick={() =>
                               updateCurrentDraft((draft) =>
@@ -2242,10 +2270,10 @@ export function AuthoringPreviewScreen({
                             }
                             type="button"
                           >
-                            Move Down
+                            {t.moveDown}
                           </button>
                           <button
-                            aria-label={`移除第 ${chapter.sequence} 章`}
+                            aria-label={t.removeChapter(chapter.sequence)}
                             onClick={() =>
                               updateCurrentDraft((draft) =>
                                 removeDraftChapter(draft, chapter.sequence),
@@ -2253,7 +2281,7 @@ export function AuthoringPreviewScreen({
                             }
                             type="button"
                           >
-                            Remove Chapter
+                            {t.removeChapterButton}
                           </button>
                         </div>
                       </div>
@@ -2261,7 +2289,7 @@ export function AuthoringPreviewScreen({
                         className="authoring-field"
                         htmlFor={`chapter-${chapter.sequence}-title`}
                       >
-                        章節標題
+                        {t.chapterTitle}
                         <input
                           aria-describedby="draft-validation-feedback"
                           aria-invalid={chapterTitleError}
@@ -2280,7 +2308,7 @@ export function AuthoringPreviewScreen({
                         className="authoring-field"
                         htmlFor={`chapter-${chapter.sequence}-prose`}
                       >
-                        章節正文
+                        {t.chapterProse}
                         <textarea
                           aria-describedby="draft-validation-feedback"
                           aria-invalid={chapterProseError}
@@ -2308,14 +2336,13 @@ export function AuthoringPreviewScreen({
               className="draft-export-panel"
             >
               <h3 id="published-append-candidate-heading">
-                Prepare Chapter Append
+                {t.prepareAppend}
               </h3>
               <p>
-                先選擇已發佈的書，再把 Reviewed Extended Draft 的新章節整理成留在本地的 append candidate。
-                這個動作不會修改 production。
+                {t.appendHint}
               </p>
               <label className="authoring-field" htmlFor="target-published-book">
-                Published target book
+                {t.appendTarget}
                 <select
                   id="target-published-book"
                   onChange={(event) => {
@@ -2325,25 +2352,29 @@ export function AuthoringPreviewScreen({
                   }}
                   value={targetPublishedBookId ?? ''}
                 >
-                  <option value="">Select a published book</option>
+                  <option value="">{t.appendTargetPlaceholder}</option>
                   {productionBooks.map(({ book }) => (
                     <option key={book.id as string} value={book.id as string}>
-                      {book.title} ({book.id as string})
+                      {t.bookWithId(book.title, book.id as string)}
                     </option>
                   ))}
                 </select>
               </label>
               <p className="authoring-quality-status">
-                Published target：
-                {selectedPublishedBook
-                  ? `${selectedPublishedBook.book.title} (${selectedPublishedBook.book.id as string})`
-                  : 'NOT SELECTED'}
+                {t.appendTargetSelected(
+                  selectedPublishedBook
+                    ? t.bookWithId(
+                        selectedPublishedBook.book.title,
+                        selectedPublishedBook.book.id as string,
+                      )
+                    : t.notSelected,
+                )}
               </p>
               <p className="authoring-quality-status">
-                Published chapter count：{selectedPublishedBook?.chapters.length ?? 0}
+                {t.publishedChapterCount(selectedPublishedBook?.chapters.length ?? 0)}
               </p>
               <p className="authoring-quality-status">
-                Quality：{qualityIsStale ? 'STALE' : currentQuality.status}
+                {t.appendQuality(qualityIsStale ? 'STALE' : currentQuality.status)}
               </p>
               <div className="actions">
                 <button
@@ -2351,23 +2382,22 @@ export function AuthoringPreviewScreen({
                   onClick={() => void handlePrepareAppend()}
                   type="button"
                 >
-                  {isPreparingAppend ? 'Preparing Chapter Append…' : 'Prepare Chapter Append'}
+                  {isPreparingAppend ? t.preparingAppend : t.prepareAppend}
                 </button>
               </div>
               {displayedAppendResult && (
                 <>
                   <p className="authoring-quality-status" role="status">
-                    Base snapshot：
-                    {displayedAppendResult.baseFixtureFingerprint ?? 'NOT AVAILABLE'}
+                    {t.appendBaseFingerprint(displayedAppendResult.baseFixtureFingerprint ?? t.notAvailable)}
                   </p>
                   <p className="authoring-quality-status">
-                    Proposed appended chapter count：{displayedAppendResult.proposedAppendedChapterCount}
+                    {t.appendedChapterCount(displayedAppendResult.proposedAppendedChapterCount)}
                   </p>
                   <p className="authoring-quality-status">
-                    Production validation：{displayedAppendResult.validation.status}
+                    {t.appendValidation(displayedAppendResult.validation.status)}
                   </p>
                   <p className="authoring-quality-status" role="status">
-                    Append candidate readiness：{displayedAppendResult.readiness}
+                    {t.appendReadiness(displayedAppendResult.readiness)}
                   </p>
                   {displayedAppendResult.issues.length > 0 && (
                     <ul className="authoring-error" role="alert">
@@ -2397,15 +2427,15 @@ export function AuthoringPreviewScreen({
               {publishedAppendCandidate && (
                 <>
                   <p className="authoring-draft-status">
-                    NOT APPLIED TO PRODUCTION
+                    {t.notApplied}
                   </p>
                   <label
                     className="authoring-field"
                     htmlFor="published-append-candidate-json"
                   >
-                    Append Candidate JSON
+                    {t.appendCandidateJson}
                     <textarea
-                      aria-label="Append Candidate JSON"
+                      aria-label={t.appendCandidateJson}
                       id="published-append-candidate-json"
                       readOnly
                       value={exportPublishedAppendCandidate(publishedAppendCandidate)}
@@ -2422,16 +2452,16 @@ export function AuthoringPreviewScreen({
                       }
                       type="button"
                     >
-                      Copy Append Candidate JSON
+                      {t.copyAppendCandidate}
                     </button>
                     {clipboardStatus === 'copied' && clipboardTarget === 'append-candidate' && (
                       <p className="authoring-copy-status" role="status">
-                        Append candidate copied.
+                        {t.appendCandidateCopied}
                       </p>
                     )}
                     {clipboardStatus === 'failed' && clipboardTarget === 'append-candidate' && (
                       <p className="authoring-error" role="alert">
-                        無法自動複製，請選取下方 append candidate JSON 手動複製。
+                        {t.appendCandidateCopyFailed}
                       </p>
                     )}
                   </div>
@@ -2444,14 +2474,14 @@ export function AuthoringPreviewScreen({
               className="draft-export-panel"
             >
               <h3 id="publication-candidate-heading">
-                Publication Candidate Preparation
+                {t.publicationHeading}
               </h3>
               <p>
-                填寫發佈準備 metadata，產生留在本地、尚未加入 production catalog 的候選內容。
+                {t.publicationHint}
               </p>
               <div className="authoring-draft-fields">
                 <label className="authoring-field" htmlFor="publication-slug">
-                  Publication slug
+                  {t.publicationSlug}
                   <input
                     id="publication-slug"
                     onChange={(event) =>
@@ -2464,7 +2494,7 @@ export function AuthoringPreviewScreen({
                   />
                 </label>
                 <label className="authoring-field" htmlFor="publication-author-name">
-                  Publication author name
+                  {t.publicationAuthor}
                   <input
                     id="publication-author-name"
                     onChange={(event) =>
@@ -2477,7 +2507,7 @@ export function AuthoringPreviewScreen({
                   />
                 </label>
                 <label className="authoring-field" htmlFor="publication-catalog-sequence">
-                  Catalog sequence
+                  {t.publicationSequence}
                   <input
                     id="publication-catalog-sequence"
                     min={1}
@@ -2496,7 +2526,7 @@ export function AuthoringPreviewScreen({
                 </label>
               </div>
               <label className="authoring-field" htmlFor="publication-description">
-                Publication description
+                {t.publicationDescription}
                 <textarea
                   id="publication-description"
                   onChange={(event) =>
@@ -2511,7 +2541,7 @@ export function AuthoringPreviewScreen({
               {hasPublicationPreparationInput && publicationCandidate && (
                 <>
                   <p className="authoring-quality-status" role="status">
-                    Candidate readiness：{publicationCandidate.readiness}
+                    {t.publicationReadiness(publicationCandidate.readiness)}
                   </p>
                   {publicationCandidate.issues.length > 0 && (
                     <ul className="authoring-error" role="alert">
@@ -2538,9 +2568,9 @@ export function AuthoringPreviewScreen({
                       className="authoring-field"
                       htmlFor="publication-candidate-json"
                     >
-                      Publication Candidate JSON
+                      {t.publicationCandidateJson}
                       <textarea
-                        aria-label="Publication Candidate JSON"
+                        aria-label={t.publicationCandidateJson}
                         id="publication-candidate-json"
                         readOnly
                         value={JSON.stringify(
@@ -2554,27 +2584,27 @@ export function AuthoringPreviewScreen({
                 </>
               )}
             </section>
-            <h3 id="draft-export-heading">Draft JSON Export</h3>
-            <p>只包含目前編輯中的 title、genre 與 chapters，不含 session 或發佈資訊。</p>
+            <h3 id="draft-export-heading">{t.draftJsonHeading}</h3>
+            <p>{t.draftJsonHint}</p>
             <label className="authoring-field" htmlFor="draft-json-export">
-              Current Draft JSON
+              {t.draftJson}
               <textarea
-                aria-label="Draft JSON Export"
+                aria-label={t.draftJsonHeading}
                 id="draft-json-export"
                 readOnly
                 value={exportDraftJson(result.draft)}
               />
             </label>
             <div className="actions authoring-file-export-actions">
-              <div aria-label="草稿檔案匯出" className="authoring-file-export" role="group">
+              <div aria-label={t.draftFileExport} className="authoring-file-export" role="group">
                 {visibleFileExportFeedback?.target === 'draft' && exportFeedback}
                 <button
                   aria-describedby={visibleFileExportFeedback?.target === 'draft' ? 'authoring-draft-export-feedback' : undefined}
                   disabled={isExportBlocked || isFileExporting || isPortableProjectBusy}
-                  onClick={() => void handleExportDraft()}
+                  onClick={handleExportDraft}
                   type="button"
                 >
-                  匯出草稿 JSON
+                  {t.exportDraft}
                 </button>
               </div>
               <button
@@ -2584,23 +2614,36 @@ export function AuthoringPreviewScreen({
                 }
                 type="button"
               >
-                Copy JSON
+                {t.copyDraftJson}
               </button>
               {isExportBlocked && (
                 <p className="authoring-error" role="alert">
-                  Draft JSON 目前不是有效可匯出草稿，請先修正硬性驗證失敗。
+                  {t.draftExportBlocked}
                 </p>
               )}
               {clipboardStatus === 'copied' && clipboardTarget === 'draft' && (
                 <p className="authoring-copy-status" role="status">
-                  Draft JSON copied.
+                  {t.draftJsonCopied}
                 </p>
               )}
               {clipboardStatus === 'failed' && clipboardTarget === 'draft' && (
                 <p className="authoring-error" role="alert">
-                  無法自動複製，請選取下方 JSON 文字手動複製。
+                  {t.draftJsonCopyFailed}
                 </p>
               )}
+            </div>
+            <h3>{t.epubHeading}</h3>
+            <p>{t.epubHint(publicationPreparation.authorName.trim() || UNNAMED_AUTHOR)}</p>
+            <div aria-label={t.epubFileExport} className="authoring-file-export" role="group">
+              {visibleFileExportFeedback?.target === 'epub' && exportFeedback}
+              <button
+                aria-describedby={visibleFileExportFeedback?.target === 'epub' ? 'authoring-epub-export-feedback' : undefined}
+                disabled={isExportBlocked || isFileExporting || isPortableProjectBusy}
+                onClick={handleExportEpub}
+                type="button"
+              >
+                {t.exportEpub}
+              </button>
             </div>
           </section>
         </section>

@@ -1,4 +1,8 @@
-import type { DraftChapter, GeneratedDraft } from './authoringContracts'
+import type {
+  DraftChapter,
+  DraftChapterVersion,
+  GeneratedDraft,
+} from './authoringContracts'
 
 export interface DraftChapterPatch {
   readonly title?: string
@@ -41,11 +45,51 @@ export function updateDraftChapter(
     const next = { ...chapter, ...patch }
     // Observations attached to old prose must not silently describe edited text.
     if (patch.prose && JSON.stringify(patch.prose) !== JSON.stringify(chapter.prose)) {
-      return { sequence: next.sequence, title: next.title, prose: next.prose }
+      return {
+        sequence: next.sequence,
+        title: next.title,
+        prose: next.prose,
+        ...(next.previousVersion ? { previousVersion: next.previousVersion } : {}),
+      }
     }
     return next
   })
   return withChapters(draft, chapters)
+}
+
+function versionOf(chapter: DraftChapterVersion): DraftChapterVersion {
+  return {
+    title: chapter.title,
+    prose: chapter.prose,
+    ...(chapter.metadata ? { metadata: chapter.metadata } : {}),
+  }
+}
+
+/** Replaces one chapter and keeps what it replaced; every other chapter stays the same object. */
+export function replaceDraftChapter(
+  draft: GeneratedDraft,
+  sequence: number,
+  version: DraftChapterVersion,
+): GeneratedDraft {
+  return {
+    ...draft,
+    chapters: draft.chapters.map((chapter) =>
+      chapter.sequence === sequence
+        ? { sequence, ...versionOf(version), previousVersion: versionOf(chapter) }
+        : chapter,
+    ),
+  }
+}
+
+/** Swaps a chapter with its previous version, so restoring can itself be undone. */
+export function restorePreviousDraftChapter(
+  draft: GeneratedDraft,
+  sequence: number,
+): GeneratedDraft {
+  const previous = draft.chapters.find(
+    (chapter) => chapter.sequence === sequence,
+  )?.previousVersion
+  return previous ? replaceDraftChapter(draft, sequence, previous) : draft
 }
 
 export function addDraftChapter(
