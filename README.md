@@ -47,7 +47,7 @@ npm run preview    # 預覽 production build
 | `npm run start:local-authoring` | 本機 authoring 服務（見 `scripts/serve-local-authoring.mjs`） |
 
 CI（`.github/workflows/ci.yml`，push 到 `main` 與 PR 時；PR 有新
-commit 時會取消同分支進行中的舊 run）有兩個 job：
+commit 時會取消同分支進行中的舊 run）有三個 job：
 
 - `verify`（timeout 20 分鐘）：`npm ci` → `npm run test -- --run`
   → 工作區乾淨檢查（`git status --porcelain` 必須為空，測試不可
@@ -62,7 +62,12 @@ commit 時會取消同分支進行中的舊 run）有兩個 job：
   失敗時上傳 `test-results/` artifact，保留 7 天。Ubuntu 24.04
   runner 另有一步放寬 Chromium sandbox 需要的 user namespace 限制。
 
-CI 不跑原生測試。workers 2 的穩定性觀察見
+- `android`（timeout 20 分鐘）：`npm ci` → `npm run build`
+  → `npx --no-install cap sync android` → JVM 單元測試與 debug 版編譯
+  （`cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug`，
+  JDK 21，不需要簽章金鑰）→ 工作區乾淨檢查。
+
+CI 不跑模擬器或實機上的原生測試。workers 2 的穩定性觀察見
 [e2e workers: 2 觀察台帳](docs/e2e-workers2-observation.md)，
 首跑失敗的分類與處置見 [e2e flake 分類規則](docs/e2e-flake-classification.md)。
 Capacitor 9 尚未遷移，前置條件與 Mac 步驟見
@@ -122,7 +127,8 @@ chapter-access policy；這類規則只放在 `src/domain/reading/` 與
 - 功能完成度未逐項驗收：請用
   [功能完成度矩陣](docs/feature-completion-matrix.md) 記錄證據後再更新本表。
 - `test:ios` 指向特定 Xcode 與 iPhone 模擬器名稱；在其他機器上需先調整。
-- CI 不涵蓋 iOS／Android 原生測試與簽章／發行流程；這些仍需本機或
+- CI 只編譯 Android debug 版並跑 JVM 單元測試，不涵蓋 iOS 編譯、
+  iOS／Android 模擬器或實機測試與簽章／發行流程；這些仍需本機或
   專用環境驗證（待確認）。
 - `nightly-test-status.html` 是本機 nightly 結果的檢視頁，資料檔不進版控，見治理文件。
 - 認證、付款、entitlement 等行為是否存在／完成，未在本次文件對齊中

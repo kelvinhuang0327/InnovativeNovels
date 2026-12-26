@@ -50,6 +50,45 @@ jobs:
       - name: Verify wrapper
         run: npm run verify:wrapper
 
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # Also generates the untracked Gradle module that android/settings.gradle includes.
+      - name: Sync Capacitor Android project
+        run: npx --no-install cap sync android
+
+      - name: Android unit tests and debug build
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: The build must not change the working tree
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30

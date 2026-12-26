@@ -18,6 +18,7 @@
 - Lint：`npm run lint`；型別檢查：`npm run typecheck`
 - Build：`npm run build`（`tsc -b` + `validate:content` + `vite build` + `check:bundle` bundle 預算）
 - Capacitor：`npx --no-install cap copy ios && npx --no-install cap copy android`，再 `npm run verify:wrapper`
+- Android（JDK 21＋Android SDK）：`npx --no-install cap sync android` 後，`cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug`
 - E2E：`npx playwright install --with-deps chromium webkit`，`npm run build` 後 `npm run test:e2e`（dev :4173 + preview :4174）；Ubuntu 24.04 需先 `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` 才能開 Chromium sandbox（CI 有這步）
 - 沒有測試資料庫。
 

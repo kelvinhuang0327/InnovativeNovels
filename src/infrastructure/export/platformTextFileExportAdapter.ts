@@ -24,9 +24,10 @@ export class PlatformTextFileExportAdapter implements TextFileExportPort {
   }
 
   async exportFile(file: TextFileExport): Promise<TextFileExportResult> {
-    if (this.platform() === 'ios') return this.native.exportFile(file)
-    // Android has no local export bridge yet; never claim a WebView download succeeded.
-    if (this.platform() !== 'web') throw new Error('Native file export unavailable')
+    const platform = this.platform()
+    if (platform === 'ios' || platform === 'android') return this.native.exportFile(file)
+    // Never claim a WebView download succeeded on a platform without the native plugin.
+    if (platform !== 'web') throw new Error('Native file export unavailable')
     const blob = new Blob([file.content], { type: `${file.mimeType};charset=utf-8` })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
