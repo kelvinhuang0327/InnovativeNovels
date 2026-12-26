@@ -11,6 +11,7 @@ import {
 import type { ReadingStateRepository } from '../../application/reading/readingStateRepository'
 import type { ReadingPosition } from '../../domain/reading/readingPosition'
 import { CHAPTER_ACCESS } from '../../domain/access/chapterAccess'
+import { createLoadedContentRepository } from '../../test/bookFiles'
 import { StaticContentRepository } from './staticContentRepository'
 
 const IMPORTED_BOOK_ID = 'book-legacy-book-1'
@@ -82,8 +83,8 @@ describe('imported legacy book application path', () => {
     expect(book?.chapters.every((chapter) => chapter.access === CHAPTER_ACCESS.READABLE)).toBe(true)
   })
 
-  it('opens the first existing chapter through the normal reading path', () => {
-    const repository = new StaticContentRepository()
+  it('opens the first existing chapter through the normal reading path', async () => {
+    const repository = await createLoadedContentRepository()
     const readingState = createReadingStateRepository()
     const destination = resolveStartOrContinue(
       repository,
@@ -109,8 +110,8 @@ describe('imported legacy book application path', () => {
     expect(opened?.prose.length).toBeGreaterThan(0)
   })
 
-  it('discovers the second imported book and opens its first chapter through the normal reading path', () => {
-    const repository = new StaticContentRepository()
+  it('discovers the second imported book and opens its first chapter through the normal reading path', async () => {
+    const repository = await createLoadedContentRepository()
     const readingState = createReadingStateRepository()
     const books = listCatalog(repository)
     const matches = filterCatalog(books, {
@@ -156,8 +157,8 @@ describe('imported legacy book application path', () => {
 
   it.each(NEW_IMPORTED_BOOKS)(
     'discovers $id through Catalog and opens its readable final act',
-    ({ id, title, categoryLabel, firstChapterTitle }) => {
-      const repository = new StaticContentRepository()
+    async ({ id, title, categoryLabel, firstChapterTitle }) => {
+      const repository = await createLoadedContentRepository()
       const readingState = createReadingStateRepository()
       const books = listCatalog(repository)
       const matches = filterCatalog(books, { searchText: title })

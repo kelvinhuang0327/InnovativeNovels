@@ -21,6 +21,7 @@ export const PRECACHE_EXTENSIONS = [
   'css',
   'html',
   'ico',
+  'json',
   'png',
   'svg',
   'webmanifest',
@@ -33,6 +34,14 @@ export const PRECACHE_REQUIREMENTS = [
   {
     kind: 'app JavaScript',
     test: (url) => /^assets\/index-[\w-]+\.js$/.test(url),
+  },
+  {
+    kind: 'authoring screen JavaScript',
+    test: (url) => /^assets\/AuthoringPreviewScreen-[\w-]+\.js$/.test(url),
+  },
+  {
+    kind: 'book prose JSON',
+    test: (url) => /^assets\/book-[\w-]+\.json$/.test(url),
   },
   {
     kind: 'workbox-window JavaScript',

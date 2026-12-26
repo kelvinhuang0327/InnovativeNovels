@@ -42,6 +42,7 @@ import {
   listContinueReading,
   listTableOfContents,
   navigateToAdjacentChapter,
+  needsBookLoad,
   openReadingChapter,
   recoverActiveReaderSession,
   removeChapterBookmark,
@@ -69,9 +70,9 @@ import {
   type ReaderPreferences,
 } from '../domain/reading/readerPreferences'
 import { BookDetailScreen } from '../features/book-detail/BookDetailScreen'
-import { AuthoringPreviewScreen } from '../features/authoring/AuthoringPreviewScreen'
 import { CatalogScreen } from '../features/catalog/CatalogScreen'
 import { LibraryScreen } from '../features/library/LibraryScreen'
+import { LoadGate } from '../features/loading/LoadGate'
 import { ConsumerNavigation } from '../features/navigation/ConsumerNavigation'
 import { PwaControls } from '../features/pwa/PwaControls'
 import { ReaderScreen } from '../features/reader/ReaderScreen'
@@ -92,6 +93,7 @@ import { LocalStorageReadingStateRepository } from '../infrastructure/persistenc
 import { ResilientBrowserStorage } from '../infrastructure/persistence/resilientBrowserStorage'
 import { BrowserPwaAdapter } from '../infrastructure/pwa/browserPwaAdapter'
 import { ViteServiceWorkerAdapter } from '../infrastructure/pwa/viteServiceWorkerAdapter'
+import { getAuthoringScreen, loadAuthoringScreen } from './authoringScreen'
 import './App.css'
 
 export interface AppDependencies {
@@ -116,6 +118,14 @@ interface AppProps {
   readonly pwaDependencies?: PwaDependencies
 }
 
+/** A chapter to open, kept while the prose of its book is still loading. */
+interface ChapterRequest {
+  readonly position: ReadingPosition
+  readonly returnTo?: 'catalog' | 'library'
+  readonly recoveryStatus?: string
+  readonly searchTargetParagraphIndex?: number
+}
+
 type Screen =
   | { readonly name: 'catalog' }
   | { readonly name: 'library' }
@@ -126,6 +136,7 @@ type Screen =
       readonly returnTo?: 'catalog' | 'library'
       readonly sessionReturnStatus?: string
     }
+  | { readonly name: 'opening-chapter'; readonly request: ChapterRequest }
   | {
       readonly name: 'reader'
       readonly openedChapter: OpenedChapter
@@ -338,6 +349,29 @@ function App({
       return { name: 'catalog' }
     }
 
+    const destination = resolveStartOrContinue(
+      dependencies.contentRepository,
+      dependencies.readingStateRepository,
+      activeBookId,
+    )
+
+    if (
+      destination &&
+      needsBookLoad(dependencies.contentRepository, destination.position)
+    ) {
+      const chapterTitle = dependencies.contentRepository
+        .getBook(activeBookId)
+        ?.chapters.find(({ id }) => id === destination.position.chapterId)?.title
+
+      return {
+        name: 'opening-chapter',
+        request: {
+          position: destination.position,
+          recoveryStatus: `已恢復上次閱讀：${chapterTitle}`,
+        },
+      }
+    }
+
     const openedChapter = recoverActiveReaderSession(
       dependencies.contentRepository,
       dependencies.readingStateRepository,
@@ -377,6 +411,17 @@ function App({
       active = false
     }
   }, [screen.name, injectedGatewayClient])
+  // Opening a book page is the sign that its prose is about to be needed.
+  const detailBookId = screen.name === 'book-detail' ? screen.bookId : undefined
+  const { deferredProse } = dependencies.contentRepository
+  useEffect(() => {
+    if (detailBookId !== undefined) {
+      // A failure is reported, with a retry, when a chapter is opened.
+      deferredProse?.load(detailBookId).catch(() => undefined)
+    }
+  }, [deferredProse, detailBookId])
+  const [AuthoringPreviewScreen, setAuthoringScreen] =
+    useState(getAuthoringScreen)
   const [bookmarks, setBookmarks] = useState<readonly BookmarkEntry[]>(() =>
     listChapterBookmarks(dependencies.contentRepository, bookmarkRepo),
   )
@@ -492,27 +537,41 @@ function App({
     })
   }
 
+  /** Returns false when the chapter cannot be opened. */
+  const openChapter = (request: ChapterRequest): boolean => {
+    if (needsBookLoad(dependencies.contentRepository, request.position)) {
+      setScreen({ name: 'opening-chapter', request })
+      return true
+    }
+
+    const openedChapter = openReadingChapter(
+      dependencies.contentRepository,
+      dependencies.readingStateRepository,
+      request.position,
+    )
+
+    if (!openedChapter) {
+      return false
+    }
+
+    activeSessionRepo.save(openedChapter.book.book.id)
+    recordRecentReading(openedChapter.book.book.id)
+    setScreen({
+      name: 'reader',
+      openedChapter,
+      returnTo: request.returnTo,
+      recoveryStatus: request.recoveryStatus,
+      searchTargetParagraphIndex: request.searchTargetParagraphIndex,
+    })
+    return true
+  }
+
   const openReaderChapter = (
     position: ReadingPosition,
     returnTo: 'catalog' | 'library' = 'catalog',
     searchTargetParagraphIndex?: number,
   ) => {
-    const openedChapter = openReadingChapter(
-      dependencies.contentRepository,
-      dependencies.readingStateRepository,
-      position,
-    )
-
-    if (openedChapter) {
-      activeSessionRepo.save(openedChapter.book.book.id)
-      recordRecentReading(openedChapter.book.book.id)
-      setScreen({
-        name: 'reader',
-        openedChapter,
-        returnTo,
-        searchTargetParagraphIndex,
-      })
-    } else {
+    if (!openChapter({ position, returnTo, searchTargetParagraphIndex })) {
       showReaderChapterOpenFailure(position)
     }
   }
@@ -559,20 +618,8 @@ function App({
       bookId,
     )
 
-    if (!destination) {
-      return
-    }
-
-    const openedChapter = openReadingChapter(
-      dependencies.contentRepository,
-      dependencies.readingStateRepository,
-      destination.position,
-    )
-
-    if (openedChapter) {
-      activeSessionRepo.save(openedChapter.book.book.id)
-      recordRecentReading(openedChapter.book.book.id)
-      setScreen({ name: 'reader', openedChapter, returnTo })
+    if (destination) {
+      openChapter({ position: destination.position, returnTo })
     }
   }
 
@@ -633,6 +680,13 @@ function App({
     libraryState.recentBookIds,
     dependencies.readingStateRepository,
   )
+  // Continuing a published book needs its full text, so authors load them all.
+  const productionBooks = dependencies.contentRepository.listBooks()
+  const isAuthoringReady =
+    AuthoringPreviewScreen !== undefined &&
+    productionBooks.every(
+      ({ book }) => deferredProse?.isLoaded(book.id) ?? true,
+    )
   const consumerDestination =
     screen.name === 'catalog' || screen.name === 'library'
       ? screen.name
@@ -697,7 +751,25 @@ function App({
         />
       )}
 
-      {screen.name === 'authoring' && (
+      {screen.name === 'authoring' && !isAuthoringReady && (
+        <LoadGate
+          subject="創作預覽"
+          load={async () => {
+            await Promise.all([
+              loadAuthoringScreen(),
+              ...productionBooks.map(({ book }) => deferredProse?.load(book.id)),
+            ])
+          }}
+          onLoaded={() => {
+            setAuthoringScreen(getAuthoringScreen)
+            setScreen({ name: 'authoring' })
+          }}
+          backLabel="返回書庫"
+          onBack={() => setScreen({ name: 'catalog' })}
+        />
+      )}
+
+      {screen.name === 'authoring' && isAuthoringReady && (
         <AuthoringPreviewScreen
           previewGenerationAvailable={
             import.meta.env.DEV || injectedGatewayClient !== undefined || gatewayStatus.configured
@@ -710,7 +782,7 @@ function App({
           onBack={() => setScreen({ name: 'catalog' })}
           projectRepository={dependencies.authoringProjectRepository}
           portableProjectFilePort={dependencies.portableProjectFilePort}
-          productionBooks={dependencies.contentRepository.listBooks()}
+          productionBooks={productionBooks}
           productionChapterProse={(chapterId) =>
             dependencies.contentRepository.getChapterProse(chapterId)
           }
@@ -788,6 +860,36 @@ function App({
               backButtonLabel={
                 screen.returnTo === 'library' ? '返回我的書架' : '返回書庫'
               }
+            />
+          )
+        })()}
+
+      {screen.name === 'opening-chapter' &&
+        (() => {
+          const { request } = screen
+          const { bookId, chapterId } = request.position
+          const book = getBookDetail(dependencies.contentRepository, bookId)
+          const chapter = book?.chapters.find(({ id }) => id === chapterId)
+
+          const leave = () => {
+            activeSessionRepo.clear()
+            setScreen({
+              name: 'book-detail',
+              bookId,
+              returnTo: request.returnTo,
+            })
+          }
+
+          return (
+            <LoadGate
+              key={`${bookId}:${chapterId}`}
+              subject={`《${book?.book.title}》${chapter?.title}`}
+              load={async () => deferredProse?.load(bookId)}
+              onLoaded={() => {
+                if (!openChapter(request)) leave()
+              }}
+              backLabel="返回作品"
+              onBack={leave}
             />
           )
         })()}
