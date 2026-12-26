@@ -34,6 +34,17 @@ public class LocalFileExportTest {
     }
 
     @Test
+    public void keepsEveryByteOfABinaryExport() throws Exception {
+        byte[] everyByte = new byte[256];
+        for (int value = 0; value < everyByte.length; value++) everyByte[value] = (byte) value;
+        LocalFileExport export = new LocalFileExport();
+
+        export.begin("book.epub", everyByte, LocalFileExport.EPUB);
+
+        assertArrayEquals(everyByte, export.take());
+    }
+
+    @Test
     public void aRecreatedInstanceHasNoContentToSave() {
         assertNull(new LocalFileExport().take());
     }

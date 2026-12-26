@@ -6,7 +6,13 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react'
-import { describeFileExport, FILE_EXPORT_ERROR, type TextFileExportPort } from '../../application/export/textFileExportPort'
+import {
+  describeFileExport,
+  encodeBase64,
+  FILE_EXPORT_ERROR,
+  type TextFileExport,
+  type TextFileExportPort,
+} from '../../application/export/textFileExportPort'
 import { JSON_FILE_ACCEPT } from '../../infrastructure/export/jsonFileAccept'
 import { defaultTextFileExportPort } from '../../infrastructure/export/platformTextFileExportAdapter'
 import type {
@@ -19,6 +25,7 @@ import {
 } from '../../application/authoring/continuationPromptBuilder'
 import { importContinuation } from '../../application/authoring/continuationImport'
 import { buildAgentPrompt } from '../../application/authoring/agentPromptBuilder'
+import { buildDraftEpub, UNNAMED_AUTHOR } from '../../application/authoring/draftEpub'
 import { exportDraftJson } from '../../application/authoring/draftExport'
 import { prepareDraftFileRestore } from '../../application/authoring/draftFileRestore'
 import type {
@@ -47,6 +54,7 @@ import {
   buildPortableProjectFileName,
   getPortableProjectByteLength,
   MAX_PORTABLE_PROJECT_FILE_BYTES,
+  toSafeFileName,
   type PortableProjectFilePort,
 } from '../../application/authoring/portableProjectFilePort'
 import type {
@@ -140,7 +148,7 @@ type ClipboardStatus = 'copying' | 'copied' | 'failed'
 type ClipboardTarget = 'prompt' | 'continuation-prompt' | 'draft' | 'append-candidate'
 
 interface FileExportFeedback {
-  readonly target: 'draft' | 'project' | 'quarantined'
+  readonly target: 'draft' | 'epub' | 'project' | 'quarantined'
   readonly projectId?: string
   readonly role: 'status' | 'alert'
   readonly message: string
@@ -680,24 +688,49 @@ export function AuthoringPreviewScreen({
     }
   }
 
-  const handleExportDraft = async () => {
-    if (!result || isExportBlocked || fileExportInFlight.current || isPortableProjectBusy) return
+  const exportDraftFile = async (target: 'draft' | 'epub', file: TextFileExport) => {
+    if (fileExportInFlight.current || isPortableProjectBusy) return
     fileExportInFlight.current = true
     setIsFileExporting(true)
     setFileExportFeedback(undefined)
     const projectId = projectStore?.activeProjectId
     try {
-      const outcome = await textFileExportPort.exportFile({
-        filename: buildPortableProjectFileName(result.draft.title, 'draft').replace('innovative-novels-project-', 'innovative-novels-draft-'),
-        content: exportDraftJson(result.draft), mimeType: 'application/json',
-      })
-      setFileExportFeedback({ target: 'draft', projectId, role: 'status', message: describeFileExport(outcome) })
+      const outcome = await textFileExportPort.exportFile(file)
+      setFileExportFeedback({ target, projectId, role: 'status', message: describeFileExport(outcome) })
     } catch {
-      setFileExportFeedback({ target: 'draft', projectId, role: 'alert', message: FILE_EXPORT_ERROR })
+      setFileExportFeedback({ target, projectId, role: 'alert', message: FILE_EXPORT_ERROR })
     } finally {
       fileExportInFlight.current = false
       setIsFileExporting(false)
     }
+  }
+
+  const handleExportDraft = () => {
+    if (!result || isExportBlocked) return
+    void exportDraftFile('draft', {
+      filename: buildPortableProjectFileName(result.draft.title, 'draft').replace('innovative-novels-project-', 'innovative-novels-draft-'),
+      content: exportDraftJson(result.draft), mimeType: 'application/json',
+    })
+  }
+
+  const handleExportEpub = () => {
+    if (!result) return
+    const { draft } = result
+    const projectId = projectStore?.activeProjectId
+    const epub = buildDraftEpub(draft, {
+      authorName: publicationPreparation.authorName,
+      draftId: projectId ?? draft.title,
+      modified: new Date(),
+    })
+    if (!epub.ok) {
+      setFileExportFeedback({ target: 'epub', projectId, role: 'alert', message: epub.message })
+      return
+    }
+    void exportDraftFile('epub', {
+      filename: `${toSafeFileName(draft.title) || t.defaultProjectName}.epub`,
+      content: encodeBase64(epub.bytes),
+      mimeType: 'application/epub+zip',
+    })
   }
 
   const handleExportQuarantinedProjects = async () => {
@@ -2568,7 +2601,7 @@ export function AuthoringPreviewScreen({
                 <button
                   aria-describedby={visibleFileExportFeedback?.target === 'draft' ? 'authoring-draft-export-feedback' : undefined}
                   disabled={isExportBlocked || isFileExporting || isPortableProjectBusy}
-                  onClick={() => void handleExportDraft()}
+                  onClick={handleExportDraft}
                   type="button"
                 >
                   {t.exportDraft}
@@ -2598,6 +2631,19 @@ export function AuthoringPreviewScreen({
                   {t.draftJsonCopyFailed}
                 </p>
               )}
+            </div>
+            <h3>{t.epubHeading}</h3>
+            <p>{t.epubHint(publicationPreparation.authorName.trim() || UNNAMED_AUTHOR)}</p>
+            <div aria-label={t.epubFileExport} className="authoring-file-export" role="group">
+              {visibleFileExportFeedback?.target === 'epub' && exportFeedback}
+              <button
+                aria-describedby={visibleFileExportFeedback?.target === 'epub' ? 'authoring-epub-export-feedback' : undefined}
+                disabled={isExportBlocked || isFileExporting || isPortableProjectBusy}
+                onClick={handleExportEpub}
+                type="button"
+              >
+                {t.exportEpub}
+              </button>
             </div>
           </section>
         </section>

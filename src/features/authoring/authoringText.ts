@@ -302,6 +302,11 @@ export const publicationReadiness = (readiness: PublicationCandidateReadiness) =
   `新書發布候選：${READINESS_LABELS[readiness]}`
 
 // 草稿匯出
+export const epubHeading = '電子書匯出'
+export const epubHint = (authorName: string) =>
+  `把目前草稿存成 EPUB，用電子書閱讀 App 查看。作者會寫成「${authorName}」，可在「準備新書發布候選」的「作者名稱」修改。`
+export const epubFileExport = '電子書檔案匯出'
+export const exportEpub = '匯出 EPUB 電子書'
 export const draftJsonHeading = '草稿 JSON 匯出'
 export const draftJsonHint = '只包含目前編輯中的書名、分類與章節，不含其他創作設定或發布資料。'
 export const draftJson = '目前草稿 JSON'

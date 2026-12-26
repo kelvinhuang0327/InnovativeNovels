@@ -25,11 +25,8 @@ export function getPortableProjectByteLength(content: string): number {
   return new TextEncoder().encode(content).byteLength
 }
 
-export function buildPortableProjectFileName(
-  projectName: string,
-  projectId: string,
-): string {
-  const source = projectName.trim() || projectId.trim() || 'authoring-project'
+/** A name that every platform's file system accepts, with room for a prefix and extension. */
+export function toSafeFileName(source: string): string {
   const cleanedName = Array.from(source, (character) =>
     character.charCodeAt(0) < 0x20 ? '-' : character,
   )
@@ -43,5 +40,13 @@ export function buildPortableProjectFileName(
     if (getPortableProjectByteLength(safeName + character) > 180) break
     safeName += character
   }
-  return `innovative-novels-project-${safeName || 'authoring-project'}.json`
+  return safeName
+}
+
+export function buildPortableProjectFileName(
+  projectName: string,
+  projectId: string,
+): string {
+  const source = projectName.trim() || projectId.trim()
+  return `innovative-novels-project-${toSafeFileName(source) || 'authoring-project'}.json`
 }

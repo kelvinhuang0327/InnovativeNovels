@@ -5,6 +5,7 @@ import type {
   AuthoringProjectStoreV1,
 } from '../../application/authoring/authoringProjectRepository'
 import { createEmptyAuthoringSession } from '../../application/authoring/authoringSessionDefaults'
+import type { TextFileExport } from '../../application/export/textFileExportPort'
 import { exportDraftJson } from '../../application/authoring/draftExport'
 import type { PortableProjectFilePort } from '../../application/authoring/portableProjectFilePort'
 import { evaluateDraftQuality } from '../../domain/authoring/qualityEvaluator'
@@ -79,6 +80,40 @@ function seedStore(repository: LocalStorageAuthoringProjectRepository) {
 }
 
 describe('Authoring project library UI', () => {
+  it('exports the draft as an EPUB with the author from the publication details', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const exported: TextFileExport[] = []
+    const exporter = {
+      exportFile: vi.fn(async (file: TextFileExport) => {
+        exported.push(file)
+        return { status: 'saved' as const, filename: file.filename }
+      }),
+    }
+    render(<AuthoringPreviewScreen gatewayClient={createGatewayClient()} onBack={vi.fn()} projectRepository={repository} textFileExportPort={exporter} />)
+    expect(screen.getByText(/作者會寫成「未署名」/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('作者名稱'), { target: { value: '林澄' } })
+    expect(screen.getByText(/作者會寫成「林澄」/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('草稿標題'), { target: { value: '潮汐/檔案' } })
+    const group = screen.getByRole('group', { name: '電子書檔案匯出' })
+    const button = within(group).getByRole('button', { name: '匯出 EPUB 電子書' })
+    fireEvent.click(button)
+    const saved = await within(group).findByRole('status')
+    expect(saved).toHaveTextContent('已儲存 潮汐-檔案.epub')
+    expect(button).toHaveAccessibleDescription(saved.textContent ?? '')
+
+    expect(exported[0]).toMatchObject({ filename: '潮汐-檔案.epub', mimeType: 'application/epub+zip' })
+    const book = Buffer.from(exported[0].content, 'base64').toString('utf8')
+    expect(book.startsWith('PK')).toBe(true)
+    expect(book).toContain('<dc:title>潮汐/檔案</dc:title>')
+    expect(book).toContain('<dc:creator>林澄</dc:creator>')
+    expect(book).toContain('urn:innovative-novels:draft:project-a')
+
+    fireEvent.change(screen.getByLabelText('草稿標題'), { target: { value: '' } })
+    expect(button).toBeDisabled()
+  })
+
   it('exports editable Draft JSON, preserving the project through cancellation, failure and retry', async () => {
     const repository = createRepository()
     seedStore(repository)

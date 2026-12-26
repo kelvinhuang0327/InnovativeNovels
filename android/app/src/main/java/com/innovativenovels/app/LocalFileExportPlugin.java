@@ -8,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
@@ -34,7 +35,9 @@ public class LocalFileExportPlugin extends Plugin {
         String filename = call.getString("filename");
         String mimeType = call.getString("mimeType");
         try {
-            export.begin(filename, call.getString("content"), mimeType);
+            String content = call.getString("content");
+            if (LocalFileExport.EPUB.equals(mimeType)) export.begin(filename, decode(content), mimeType);
+            else export.begin(filename, content, mimeType);
         } catch (LocalFileExport.RejectedException error) {
             call.reject(error.getMessage(), error.code);
             return;
@@ -53,6 +56,15 @@ public class LocalFileExportPlugin extends Plugin {
             // For example, a device without a file manager.
             export.take();
             call.reject("The system file screen cannot be opened.", "EXPORT_UNAVAILABLE", error);
+        }
+    }
+
+    /** An EPUB arrives as Base64. Anything else becomes empty, which the export rules refuse. */
+    private static byte[] decode(String content) {
+        try {
+            return content == null ? new byte[0] : Base64.decode(content, Base64.DEFAULT);
+        } catch (IllegalArgumentException error) {
+            return new byte[0];
         }
     }
 
