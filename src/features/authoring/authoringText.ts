@@ -313,7 +313,7 @@ export const draftJson = '目前草稿 JSON'
 export const draftFileExport = '草稿檔案匯出'
 export const exportDraft = '匯出草稿 JSON'
 export const copyDraftJson = '複製 JSON'
-export const draftExportBlocked = '目前草稿還不能匯出，請先修正必須修正的問題。'
+export const draftExportBlocked = '目前草稿還不能匯出，請先處理上方「必須修正的問題」。'
 export const draftJsonCopied = '已複製草稿 JSON。'
 export const draftJsonCopyFailed = '無法自動複製，請選取下方 JSON 文字手動複製。'
 
