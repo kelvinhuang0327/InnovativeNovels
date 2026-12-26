@@ -23,7 +23,7 @@
 | iOS 自訂原生碼 | `LocalFileExport.swift`：`NovelBridgeViewController: CAPBridgeViewController`、`LocalFileExportPlugin: CAPPlugin, CAPBridgedPlugin` | 已移除的 Swift／ObjC deprecated API 需查核 | 遷移時對照官方 breaking changes 逐符號確認，特別是 bridge 註冊路徑 |
 | Android Studio | 未盤點（Mac 端確認） | ≥ 2026.1.4 | Mac 前置確認 |
 | Android SDK | minSdk 24、compile/target 36（`android/variables.gradle`） | minSdk 26、compile/target 37 | minSdk 24→26 會放棄 Android 7.x 裝置，屬產品決策，遷移前確認 |
-| AGP／Gradle | AGP 8.7.2、Gradle wrapper 8.11.1、google-services 4.4.2 | AGP 9.4.1、Gradle 9.8.2、google-services 4.5.0 | `cap migrate`／AGP Upgrade Assistant 處理 |
+| AGP／Gradle | AGP 8.9.1（2026-12-26 自 8.7.2 升，官方支援 compileSdk 36 的最小版本）、Gradle wrapper 8.11.1、google-services 4.4.2 | AGP 9.4.1、Gradle 9.8.2、google-services 4.5.0 | `cap migrate`／AGP Upgrade Assistant 處理 |
 | Android 變數 | androidx activity 1.9.2、appcompat 1.7.0、core 1.15.0 等（`variables.gradle`） | activity 1.13.0、appcompat 1.8.0、core 1.19.1、fragment 1.9.1、webkit 1.17.1、espresso 3.7.0、cordovaAndroid 15.1.0 等 | 依官方表更新 |
 | Cordova 相容層 | 無 Cordova plugin，但 `android/settings.gradle` 與 `android/app/build.gradle` 仍引用 `capacitor-cordova-android-plugins`、iOS Podfile 含 `CapacitorCordova` | 無 Cordova plugin 時不再內建相容層；舊引用須移除（或設 `forceCordovaInclusion`） | 本專案無直接引用 Cordova 符號，預期走移除路徑；`cap migrate` 只刪與範本完全相符的行，遷移後人工檢查兩檔 |
 | Release 建置 | `minifyEnabled false`、`proguard-android.txt` | R8 預設開啟（`minifyEnabled true`）、改 `proguard-android-optimize.txt` | Release-only 失敗風險，須實測 release build；不接受可保留 `minifyEnabled false` 並記錄理由 |

@@ -84,10 +84,27 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
+      # Also names the APK after its version and commit for the upload below.
+      - name: Check the debug APK
+        run: >-
+          node scripts/check-android-apk.mjs
+          android/app/build/outputs/apk/debug/app-debug.apk
+          "${{ github.event.pull_request.head.sha || github.sha }}"
+
       - name: The build must not change the working tree
         run: |
           git status --porcelain
           test -z "$(git status --porcelain)"
+
+      # Uploaded as the .apk itself, not a zip, so a phone can install it
+      # straight from the download.
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: android/app/build/outputs/apk/debug/innovative-novels-*-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
 
   e2e:
     runs-on: ubuntu-latest
