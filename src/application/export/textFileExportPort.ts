@@ -5,7 +5,13 @@ export interface TextFileExport {
 }
 
 export type TextFileExportResult =
-  | { readonly status: 'downloaded' | 'saved'; readonly filename: string }
+  | { readonly status: 'downloaded'; readonly filename: string }
+  | {
+      readonly status: 'saved'
+      readonly filename: string
+      /** Set when the user picked the location; otherwise the app's own export folder. */
+      readonly location?: 'user-selected'
+    }
   | { readonly status: 'cancelled' }
 
 export interface TextFileExportPort {
@@ -14,6 +20,9 @@ export interface TextFileExportPort {
 
 export function describeFileExport(result: TextFileExportResult): string {
   if (result.status === 'cancelled') return '已取消匯出，原有資料保留。'
+  if (result.status === 'saved' && result.location === 'user-selected') {
+    return `已將 ${result.filename} 存到你選擇的位置。`
+  }
   if (result.status === 'saved') return `已儲存 ${result.filename}。可在「檔案」App 的匯出資料夾查看。`
   return `已開始下載 ${result.filename}。`
 }

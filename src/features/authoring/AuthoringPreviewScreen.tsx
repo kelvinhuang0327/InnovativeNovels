@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react'
 import { describeFileExport, FILE_EXPORT_ERROR, type TextFileExportPort } from '../../application/export/textFileExportPort'
+import { JSON_FILE_ACCEPT } from '../../infrastructure/export/jsonFileAccept'
 import { defaultTextFileExportPort } from '../../infrastructure/export/platformTextFileExportAdapter'
 import type {
   AuthoringGatewayClient,
@@ -1539,7 +1540,7 @@ export function AuthoringPreviewScreen({
                 <label className="button-secondary" htmlFor="quarantined-project-file">
                   匯入隔離草稿備份 JSON
                   <input
-                    accept=".json,application/json"
+                    accept={JSON_FILE_ACCEPT}
                     aria-describedby={visibleFileExportFeedback?.target === 'quarantined' ? 'authoring-quarantined-export-feedback' : undefined}
                     aria-label="匯入隔離草稿備份檔案"
                     disabled={isPortableProjectBusy || isFileExporting || isSubmitting || pendingQuarantinedImport !== undefined}
@@ -1648,7 +1649,7 @@ export function AuthoringPreviewScreen({
               <label className="button-secondary" htmlFor="portable-project-file">
                 Import Project / Draft JSON
                 <input
-                  accept=".json,application/json"
+                  accept={JSON_FILE_ACCEPT}
                   aria-label="Import Project file"
                   disabled={isPortableProjectBusy || isFileExporting || isSubmitting}
                   id="portable-project-file"

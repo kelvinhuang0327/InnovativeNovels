@@ -4,4 +4,7 @@
     <string name="title_activity_main">Innovative Novels</string>
     <string name="package_name">com.innovativenovels.app</string>
     <string name="custom_url_scheme">com.innovativenovels.app</string>
+    <string name="export_saved">已將 %1$s 存到你選擇的位置。</string>
+    <string name="export_cancelled">已取消匯出，原有資料保留。</string>
+    <string name="export_interrupted">匯出中斷，檔案沒有存好，原有資料保留。請重新匯出。</string>
 </resources>

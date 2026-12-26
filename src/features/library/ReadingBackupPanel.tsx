@@ -10,6 +10,7 @@ import type {
   RestoreCounts,
   RestorePlan,
 } from '../../application/reading/readingRestore'
+import { JSON_FILE_ACCEPT } from '../../infrastructure/export/jsonFileAccept'
 
 interface ReadingBackupPanelProps {
   readonly readingBackup: ReadingBackupService
@@ -153,7 +154,7 @@ export function ReadingBackupPanel({
         </button>
         <input
           ref={fileInputRef}
-          accept=".json,application/json"
+          accept={JSON_FILE_ACCEPT}
           aria-label="選擇閱讀資料備份檔"
           hidden
           type="file"
