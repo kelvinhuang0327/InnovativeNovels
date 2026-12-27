@@ -7,7 +7,7 @@ import type {
   ServiceWorkerUpdatePort,
   SnapshotListener,
 } from '../application/pwa/pwaPorts'
-import { StaticContentRepository } from '../infrastructure/content/staticContentRepository'
+import { createLoadedContentRepository } from '../test/bookFiles'
 import { LocalStorageActiveReaderSessionRepository } from '../infrastructure/persistence/localStorageActiveReaderSessionRepository'
 import { LocalStorageReadingStateRepository } from '../infrastructure/persistence/localStorageReadingStateRepository'
 import App from './App'
@@ -85,11 +85,12 @@ describe('App PWA integration', () => {
     Reflect.deleteProperty(document.documentElement, 'scrollHeight')
   })
 
-  it('keeps local reader actions available while offline', () => {
+  it('keeps local reader actions available while offline', async () => {
+    const contentRepository = await createLoadedContentRepository()
     render(
       <App
         dependencies={{
-          contentRepository: new StaticContentRepository(),
+          contentRepository,
           readingStateRepository: new LocalStorageReadingStateRepository(
             window.localStorage,
           ),
@@ -116,7 +117,8 @@ describe('App PWA integration', () => {
     ).toBeInTheDocument()
   })
 
-  it('keeps newer local progress through offline-to-online reconnect and session recovery', () => {
+  it('keeps newer local progress through offline-to-online reconnect and session recovery', async () => {
+    const contentRepository = await createLoadedContentRepository()
     const animationFrames: FrameRequestCallback[] = []
     vi.stubGlobal(
       'requestAnimationFrame',
@@ -136,7 +138,7 @@ describe('App PWA integration', () => {
     const browser = new ReconnectingBrowserPort(false)
     const serviceWorker = new IdleServiceWorkerPort()
     const createDependencies = () => ({
-      contentRepository: new StaticContentRepository(),
+      contentRepository,
       readingStateRepository: new LocalStorageReadingStateRepository(
         window.localStorage,
       ),

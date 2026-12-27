@@ -6,22 +6,29 @@ import { fileURLToPath } from 'node:url'
 /**
  * Bundle budgets for the production `dist/` output.
  *
- * Measured baseline (2026-12-10, `npm run build` on origin/main):
- *   - largest JS chunk: 941,479 B raw (919.4 KiB; single chunk,
- *     most of it is the embedded book catalog JSON)
- *   - total JS in dist/assets: 334.5 KiB gzip (node:zlib default level)
- *   - total CSS in dist/assets: 9.7 KiB gzip
+ * Measured baseline (2026-12-26, after books and authoring left the first
+ * load; `npm run build`):
+ *   - largest JS chunk: 423,006 B raw (413.1 KiB; the app shell,
+ *     without any prose)
+ *   - total JS in dist/assets: 140.9 KiB gzip (node:zlib default level)
+ *   - total CSS in dist/assets: 9.9 KiB gzip
+ *   - largest book file: 66,866 B raw (65.3 KiB, about 25 KiB gzip)
  *
- * Budgets leave roughly 10% headroom so ordinary content additions pass,
- * while a regression that materially grows the first load fails the build.
+ * The JS budgets leave roughly 10% headroom, so bundling prose or the
+ * authoring screen into the first load again fails the build. A new book only
+ * adds a file of its own; its budget is about how long opening it may take,
+ * and leaves room for a serial to roughly double.
  * Raising a budget is a deliberate decision: update it here with the new
  * measured baseline in the same commit.
  */
 export const BUNDLE_BUDGETS = {
-  maxJsChunkBytes: 1024 * 1024,
-  maxTotalJsGzipBytes: 380 * 1024,
+  maxJsChunkBytes: 456 * 1024,
+  maxTotalJsGzipBytes: 156 * 1024,
   maxTotalCssGzipBytes: 16 * 1024,
+  maxBookFileBytes: 128 * 1024,
 }
+
+const isBookFile = ({ name }) => /^book-[\w-]+\.json$/.test(name)
 
 /**
  * Pure budget evaluation over already-measured entries.
@@ -31,6 +38,7 @@ export const BUNDLE_BUDGETS = {
 export function evaluateBundleBudget(entries, budgets = BUNDLE_BUDGETS) {
   const jsEntries = entries.filter((entry) => entry.name.endsWith('.js'))
   const cssEntries = entries.filter((entry) => entry.name.endsWith('.css'))
+  const bookEntries = entries.filter(isBookFile)
   const totals = {
     jsChunkCount: jsEntries.length,
     largestJsChunkBytes: jsEntries.reduce(
@@ -43,6 +51,11 @@ export function evaluateBundleBudget(entries, budgets = BUNDLE_BUDGETS) {
     ),
     totalCssGzipBytes: cssEntries.reduce(
       (sum, entry) => sum + entry.gzipBytes,
+      0,
+    ),
+    bookFileCount: bookEntries.length,
+    largestBookFileBytes: bookEntries.reduce(
+      (max, entry) => Math.max(max, entry.bytes),
       0,
     ),
   }
@@ -65,6 +78,13 @@ export function evaluateBundleBudget(entries, budgets = BUNDLE_BUDGETS) {
     violations.push(
       `total CSS gzip ${totals.totalCssGzipBytes} B exceeds budget ${budgets.maxTotalCssGzipBytes} B`,
     )
+  }
+  for (const { name, bytes } of bookEntries) {
+    if (bytes > budgets.maxBookFileBytes) {
+      violations.push(
+        `book file ${name} ${bytes} B exceeds budget ${budgets.maxBookFileBytes} B`,
+      )
+    }
   }
 
   return { ok: violations.length === 0, violations, totals }
@@ -103,7 +123,9 @@ function main() {
       ` total JS gzip ${formatKiB(totals.totalJsGzipBytes)}` +
       ` / ${formatKiB(BUNDLE_BUDGETS.maxTotalJsGzipBytes)},` +
       ` total CSS gzip ${formatKiB(totals.totalCssGzipBytes)}` +
-      ` / ${formatKiB(BUNDLE_BUDGETS.maxTotalCssGzipBytes)}`,
+      ` / ${formatKiB(BUNDLE_BUDGETS.maxTotalCssGzipBytes)},` +
+      ` largest of ${totals.bookFileCount} book files ${formatKiB(totals.largestBookFileBytes)}` +
+      ` / ${formatKiB(BUNDLE_BUDGETS.maxBookFileBytes)}`,
   )
 
   if (!ok) {

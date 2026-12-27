@@ -8,6 +8,7 @@ const budgets = {
   maxJsChunkBytes: 1000,
   maxTotalJsGzipBytes: 500,
   maxTotalCssGzipBytes: 100,
+  maxBookFileBytes: 800,
 }
 
 describe('evaluateBundleBudget', () => {
@@ -28,6 +29,8 @@ describe('evaluateBundleBudget', () => {
       largestJsChunkBytes: 900,
       totalJsGzipBytes: 400,
       totalCssGzipBytes: 80,
+      bookFileCount: 0,
+      largestBookFileBytes: 0,
     })
   })
 
@@ -70,6 +73,29 @@ describe('evaluateBundleBudget', () => {
     expect(result.violations[0]).toContain('total CSS gzip')
   })
 
+  it('checks every book file on its own, outside the JS totals', () => {
+    const app = { name: 'index-abc.js', bytes: 1000, gzipBytes: 500 }
+    const book = (name, bytes) => ({ name, bytes, gzipBytes: bytes })
+
+    const fits = evaluateBundleBudget(
+      [app, book('book-a-1.json', 800), book('book-b-2.json', 800)],
+      budgets,
+    )
+    expect(fits.violations).toEqual([])
+    expect(fits.totals).toMatchObject({
+      bookFileCount: 2,
+      largestBookFileBytes: 800,
+      totalJsGzipBytes: 500,
+    })
+
+    expect(
+      evaluateBundleBudget(
+        [app, book('book-a-1.json', 801), book('book-b-2.json', 800)],
+        budgets,
+      ).violations,
+    ).toEqual(['book file book-a-1.json 801 B exceeds budget 800 B'])
+  })
+
   it('fails closed when no JavaScript assets were built', () => {
     const result = evaluateBundleBudget([], budgets)
 
@@ -91,10 +117,13 @@ describe('evaluateBundleBudget', () => {
     expect(result.totals.jsChunkCount).toBe(1)
   })
 
-  it('ships budgets above the measured 2026-12-10 baseline', () => {
-    // Baseline: 941,479 B largest chunk, ~345 KiB JS gzip, ~10 KiB CSS gzip.
-    expect(BUNDLE_BUDGETS.maxJsChunkBytes).toBeGreaterThan(941479)
-    expect(BUNDLE_BUDGETS.maxTotalJsGzipBytes).toBeGreaterThan(345 * 1024)
+  it('ships budgets above the measured 2026-12-26 baseline and below the old one', () => {
+    // Baseline: ~414 KiB largest chunk, ~141 KiB JS gzip, ~10 KiB CSS gzip.
+    expect(BUNDLE_BUDGETS.maxJsChunkBytes).toBeGreaterThan(414 * 1024)
+    expect(BUNDLE_BUDGETS.maxJsChunkBytes).toBeLessThan(600 * 1024)
+    expect(BUNDLE_BUDGETS.maxTotalJsGzipBytes).toBeGreaterThan(141 * 1024)
+    expect(BUNDLE_BUDGETS.maxTotalJsGzipBytes).toBeLessThan(348 * 1024)
     expect(BUNDLE_BUDGETS.maxTotalCssGzipBytes).toBeGreaterThan(10 * 1024)
+    expect(BUNDLE_BUDGETS.maxBookFileBytes).toBeGreaterThan(66866)
   })
 })

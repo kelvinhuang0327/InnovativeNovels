@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { parseContentBookFixture } from '../src/infrastructure/content/catalogContentContract'
+import { toCatalogEntry } from '../src/infrastructure/content/catalogEntry'
 
 interface TideCityFixture {
   chapters: Array<{
@@ -92,8 +94,16 @@ test('keeps a locked chapter out of the reader and cross-chapter search', async 
 }) => {
   let lockedParagraph = ''
   let fixtureWasInjected = false
+  let lockedBookFileWasRead = false
 
+  // The dev server hands out this file as a catalog entry (without prose), as
+  // the address of the book file, and as the book file itself.
   await page.route('**/book-tide-city.json**', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.has('url')) {
+      return route.continue()
+    }
+
     const fixture = JSON.parse(JSON.stringify(tideCityFixture)) as TideCityFixture
     const lockedChapter = fixture.chapters.find(
       (chapter) => chapter.chapterId === 'chapter-sealed-gate',
@@ -108,11 +118,19 @@ test('keeps a locked chapter out of the reader and cross-chapter search', async 
     delete lockedChapter.prose
     fixtureWasInjected = true
 
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/javascript; charset=utf-8',
-      body: `export default ${JSON.stringify(fixture)};`,
-    })
+    if (query.has('catalog')) {
+      const entry = toCatalogEntry(
+        parseContentBookFixture('book-tide-city.json', fixture),
+      )
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/javascript; charset=utf-8',
+        body: `export default ${JSON.stringify(entry)};`,
+      })
+    }
+
+    lockedBookFileWasRead = true
+    await route.fulfill({ status: 200, json: fixture })
   })
 
   await page.goto('/')
@@ -130,6 +148,7 @@ test('keeps a locked chapter out of the reader and cross-chapter search', async 
 
   await page.getByRole('button', { name: '開始閱讀' }).click()
   await page.getByRole('button', { name: '開啟章節目錄' }).click()
+  expect(lockedBookFileWasRead).toBe(true)
   const lockedTocEntry = page.getByRole('button', { name: /第三章：封印之門/ })
   await expect(lockedTocEntry).toBeDisabled()
   await expect(page.getByText(lockedParagraph, { exact: true })).toHaveCount(0)

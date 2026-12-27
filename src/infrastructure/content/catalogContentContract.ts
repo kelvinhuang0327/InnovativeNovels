@@ -1,11 +1,11 @@
 import type { Book } from '../../domain/catalog/book'
-import { CHAPTER_ACCESS, type ChapterAccess } from '../../domain/access/chapterAccess'
-import { chapterSequence, type Chapter } from '../../domain/catalog/chapter'
+import { CHAPTER_ACCESS, type ChapterAccess } from '../../domain/access/chapterAccess.ts'
+import { chapterSequence, type Chapter } from '../../domain/catalog/chapter.ts'
 import {
   CONTENT_BOOK_SCHEMA,
   type ContentBookFixtureV1,
-} from '../../domain/catalog/contentBookFixture'
-import { bookId as toBookId, chapterId as toChapterId } from '../../domain/catalog/identifiers'
+} from '../../domain/catalog/contentBookFixture.ts'
+import { bookId as toBookId, chapterId as toChapterId } from '../../domain/catalog/identifiers.ts'
 
 export { CONTENT_BOOK_SCHEMA }
 export type { ContentBookFixtureV1 }

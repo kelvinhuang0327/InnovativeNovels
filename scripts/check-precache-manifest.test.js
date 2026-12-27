@@ -7,9 +7,11 @@ import {
   parsePrecacheEntries,
 } from './check-precache-manifest.mjs'
 
-// Mirrors a real `npm run build` dist/ on main (2026-12-25).
+// Mirrors a real `npm run build` dist/ (2026-12-26).
 const DIST_FILES = [
   'apple-touch-icon-180x180.png',
+  'assets/AuthoringPreviewScreen-nv_bJBiz.js',
+  'assets/book-tide-city-BWROsd-z.json',
   'assets/index-B1YIusAV.js',
   'assets/index-D-BafmUk.css',
   'assets/workbox-window.prod.es5-Bd17z0YL.js',
@@ -63,6 +65,7 @@ describe('evaluatePrecacheManifest', () => {
   it.each([
     ['a precacheable PNG', 'pwa-1024x1024.png', false],
     ['a nested JS chunk', 'assets/chunk-abc123.js', false],
+    ['another book', 'assets/book-new-abc123.json', false],
     ['a nested stylesheet', 'assets/extra-abc123.css', false],
     ['the generated service worker', 'sw.js', true],
     ['the generated workbox runtime', 'workbox-deadbeef.js', true],
