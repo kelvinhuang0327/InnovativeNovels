@@ -102,22 +102,22 @@ export function buildPublicationCandidate(
   const issues: PublicationCandidateIssue[] = []
 
   if (publicationSlug.length === 0) {
-    issues.push(issue('PUBLICATION_SLUG_REQUIRED', 'Publication slug 為必填。'))
+    issues.push(issue('PUBLICATION_SLUG_REQUIRED', '發布代稱為必填。'))
   } else if (!PUBLICATION_SLUG_PATTERN.test(publicationSlug)) {
     issues.push(
       issue(
         'PUBLICATION_SLUG_INVALID',
-        'Publication slug 只能使用小寫 ASCII 字母、數字與內部連字號。',
+        '發布代稱只能使用小寫英文字母、數字與中間的連字號。',
       ),
     )
   }
 
   if (authorName.length === 0) {
-    issues.push(issue('AUTHOR_REQUIRED', 'Publication author name 為必填。'))
+    issues.push(issue('AUTHOR_REQUIRED', '作者名稱為必填。'))
   }
 
   if (description.length === 0) {
-    issues.push(issue('DESCRIPTION_REQUIRED', 'Publication description 為必填。'))
+    issues.push(issue('DESCRIPTION_REQUIRED', '書籍簡介為必填。'))
   }
 
   if (
@@ -128,7 +128,7 @@ export function buildPublicationCandidate(
     issues.push(
       issue(
         'CATALOG_SEQUENCE_INVALID',
-        'Catalog sequence 必須是正整數。',
+        '書目順序必須是正整數。',
       ),
     )
   }
@@ -143,7 +143,7 @@ export function buildPublicationCandidate(
       issues.push(
         issue(
           'BOOK_ID_COLLISION',
-          `BookId ${bookId} 已存在於 production catalog，請改用不同的 publication slug。`,
+          `書籍識別碼 ${bookId} 已存在於正式書目，請改用不同的發布代稱。`,
         ),
       )
     }
@@ -157,7 +157,7 @@ export function buildPublicationCandidate(
     if (collidingChapterIds.length > 0) {
       issues.push({
         code: 'CHAPTER_ID_COLLISION',
-        message: `ChapterId ${collidingChapterIds.join(', ')} 已存在於 production catalog，請改用不同的 publication slug。`,
+        message: `章節識別碼 ${collidingChapterIds.join(', ')} 已存在於正式書目，請改用不同的發布代稱。`,
         chapterIds: collidingChapterIds,
       })
     }

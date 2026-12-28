@@ -179,7 +179,7 @@ export function serializeProductionFixture(
 async function sha256(value: string): Promise<string> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) {
-    throw new Error('Web Crypto SHA-256 is unavailable.')
+    throw new Error('這個瀏覽器無法計算內容指紋。')
   }
 
   const bytes = new TextEncoder().encode(value)
@@ -324,14 +324,14 @@ export async function buildPublishedAppendCandidate({
   const selectedTarget = targetPublishedBookId?.trim()
 
   if (!selectedTarget) {
-    issues.push(issue('TARGET_BOOK_REQUIRED', '請先選擇要附加章節的 published book。'))
+    issues.push(issue('TARGET_BOOK_REQUIRED', '請先選擇要附加章節的已發布書籍。'))
   } else if (!publishedBook) {
-    issues.push(issue('TARGET_BOOK_NOT_FOUND', `找不到 published book ${selectedTarget}。`))
+    issues.push(issue('TARGET_BOOK_NOT_FOUND', `找不到已發布的書 ${selectedTarget}。`))
   } else if (publishedBook.bookId !== selectedTarget) {
     issues.push(
       issue(
         'TARGET_BOOK_METADATA_UNAVAILABLE',
-        `Published book identity 不一致：選擇 ${selectedTarget}，實際資料為 ${publishedBook.bookId}。`,
+        `已發布書籍的識別碼不一致：選擇 ${selectedTarget}，實際資料為 ${publishedBook.bookId}。`,
       ),
     )
   }
@@ -350,7 +350,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'FINGERPRINT_UNAVAILABLE',
-          error instanceof Error ? error.message : '無法建立 production base fingerprint。',
+          error instanceof Error ? error.message : '無法建立已發布書籍的內容指紋。',
         ),
       )
     }
@@ -359,7 +359,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'PUBLISHED_SEQUENCE_INVALID',
-          'Published book 的既有章節 sequence 必須從 1 開始連續排列。',
+          '已發布書籍的既有章號必須從 1 開始連續排列。',
         ),
       )
     }
@@ -368,7 +368,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'TITLE_MISMATCH',
-          `Draft title 必須維持 published book title「${publishedBook.title}」。`,
+          `草稿標題必須維持已發布書籍的書名「${publishedBook.title}」。`,
         ),
       )
     }
@@ -377,7 +377,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'GENRE_MISMATCH',
-          `Draft genre 必須維持 published book genre「${publishedBook.categoryLabel}」。`,
+          `草稿分類必須維持已發布書籍的分類「${publishedBook.categoryLabel}」。`,
         ),
       )
     }
@@ -387,7 +387,7 @@ export async function buildPublishedAppendCandidate({
     issues.push(
       issue(
         'QUALITY_STALE',
-        'Draft quality result 已過期，請先重新執行 Re-check Quality。',
+        '草稿的品質檢查結果已過期，請先按「重新檢查品質」。',
       ),
     )
   }
@@ -404,14 +404,14 @@ export async function buildPublishedAppendCandidate({
     issues.push(
       issue(
         'DRAFT_SHORTER_THAN_PUBLISHED',
-        `Draft 只有 ${draft.chapters.length} 章，不能少於 published book 的 ${publishedChapterCount} 章。`,
+        `草稿只有 ${draft.chapters.length} 章，不能少於已發布書籍的 ${publishedChapterCount} 章。`,
       ),
     )
   } else if (publishedBook && draft.chapters.length === publishedChapterCount) {
     issues.push(
       issue(
         'NO_NEW_CHAPTER',
-        'Draft 沒有比 published book 多出任何新章節。',
+        '草稿沒有比已發布的書多出任何新章節。',
       ),
     )
   }
@@ -420,7 +420,7 @@ export async function buildPublishedAppendCandidate({
     issues.push(
       issue(
         'DRAFT_SEQUENCE_INVALID',
-        'Reviewed Draft 的 chapter sequence 必須從 1 開始連續排列，不能重排或跳號。',
+        '草稿的章號必須從 1 開始連續排列，不能重排或跳號。',
       ),
     )
   }
@@ -440,7 +440,7 @@ export async function buildPublishedAppendCandidate({
         issues.push(
           issue(
             'PUBLISHED_CHAPTER_CHANGED',
-            `第 ${publishedChapter.sequence} 章的既有 title、順序或 prose 與 production 不一致；append-only candidate 拒絕修改已出版內容。`,
+            `第 ${publishedChapter.sequence} 章的標題、順序或正文與已發布的內容不一致；附加新章節時不能修改已發布的章節。`,
           ),
         )
       }
@@ -465,7 +465,7 @@ export async function buildPublishedAppendCandidate({
     issues.push(
       issue(
         'CHAPTER_ID_COLLISION',
-        `新章節 ChapterId 已存在於 production catalog：${collidingChapterIds.join(', ')}。`,
+        `新章節的識別碼已存在於正式書目：${collidingChapterIds.join(', ')}。`,
         collidingChapterIds,
       ),
     )
@@ -480,7 +480,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'DRAFT_SEQUENCE_INVALID',
-          'Append delta 必須從 published 最後章節之後連續排列。',
+          '新章節必須接在已發布的最後一章之後連續排列。',
         ),
       )
     }
@@ -492,7 +492,7 @@ export async function buildPublishedAppendCandidate({
       issues.push(
         issue(
           'APPENDED_CHAPTER_PROSE_REQUIRED',
-          `第 ${chapter.sequence} 章必須有非空正文，不能建立空白 append chapter。`,
+          `第 ${chapter.sequence} 章必須有正文，不能附加空白章節。`,
         ),
       )
     }
@@ -528,13 +528,13 @@ export async function buildPublishedAppendCandidate({
       quality: currentQuality,
       validation: {
         status: 'FAIL',
-        message: 'Production validator 未連接，不能宣告 append candidate ready。',
+        message: '正式內容檢查尚未接通，不能確認附加候選可用。',
       },
       issues: [
         ...issues,
         issue(
           'PRODUCTION_VALIDATION_UNAVAILABLE',
-          'Production validator 未連接，不能建立 READY append candidate。',
+          '正式內容檢查尚未接通，不能建立可用的附加候選。',
         ),
       ],
       warnings,
@@ -563,6 +563,8 @@ export async function buildPublishedAppendCandidate({
       validator: 'production-content-fixture-v1',
     }
   } catch (error) {
+    const detail = error instanceof Error ? `（${error.message}）` : ''
+    const message = `附加後的書籍內容未通過正式內容檢查${detail}。`
     return {
       readiness: 'BLOCKED',
       targetPublishedBookId: selectedTarget,
@@ -570,22 +572,8 @@ export async function buildPublishedAppendCandidate({
       publishedChapterCount,
       proposedAppendedChapterCount,
       quality: currentQuality,
-      validation: {
-        status: 'FAIL',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Production fixture preview validation failed.',
-      },
-      issues: [
-        ...issues,
-        issue(
-          'PRODUCTION_FIXTURE_INVALID',
-          error instanceof Error
-            ? error.message
-            : 'Production fixture preview validation failed.',
-        ),
-      ],
+      validation: { status: 'FAIL', message },
+      issues: [...issues, issue('PRODUCTION_FIXTURE_INVALID', message)],
       warnings,
     }
   }

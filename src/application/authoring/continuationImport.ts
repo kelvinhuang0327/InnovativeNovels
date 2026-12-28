@@ -5,6 +5,7 @@ import {
   type ContinuationValidationError,
 } from '../../domain/authoring/continuationExchange'
 import { evaluateDraftQuality } from '../../domain/authoring/qualityEvaluator'
+import { proseToParagraphs } from './proseParagraphs'
 
 export type ContinuationImportResult =
   | {
@@ -16,15 +17,6 @@ export type ContinuationImportResult =
       readonly ok: false
       readonly errors: readonly ContinuationValidationError[]
     }
-
-function proseToParagraphs(prose: string): readonly string[] {
-  return prose
-    .replace(/\r\n?/g, '\n')
-    .trim()
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph.length > 0)
-}
 
 export function importContinuation(
   draft: Draft,
@@ -38,7 +30,7 @@ export function importContinuation(
       errors: [
         {
           code: 'DRAFT_INVALID',
-          message: '目前 Draft 有硬性驗證失敗，不能附加續寫章節。',
+          message: '目前草稿有必須修正的問題，不能附加續寫章節。',
         },
       ],
     }

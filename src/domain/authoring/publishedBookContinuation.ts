@@ -48,7 +48,7 @@ export function buildPublishedBookContinuationDraft(
   ) {
     return failure(
       'PUBLISHED_BOOK_MALFORMED',
-      'PUBLISHED_BOOK_MALFORMED: published book 的 metadata 或 chapter sequence 無法建立有效 Draft。',
+      '這本已發布的書資料或章號有問題，無法建立有效草稿。',
     )
   }
 
@@ -64,7 +64,7 @@ export function buildPublishedBookContinuationDraft(
   if (unavailableChapter) {
     return failure(
       'PUBLISHED_BOOK_NOT_FULLY_AVAILABLE_FOR_CONTINUATION',
-      `PUBLISHED_BOOK_NOT_FULLY_AVAILABLE_FOR_CONTINUATION: 第 ${unavailableChapter.sequence} 章沒有可讀取的完整正文。`,
+      `無法續寫這本書：第 ${unavailableChapter.sequence} 章沒有可讀取的完整正文。`,
     )
   }
 

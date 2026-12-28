@@ -5,6 +5,7 @@ import type {
   AuthoringProjectStoreV1,
 } from '../../application/authoring/authoringProjectRepository'
 import { createEmptyAuthoringSession } from '../../application/authoring/authoringSessionDefaults'
+import type { TextFileExport } from '../../application/export/textFileExportPort'
 import { exportDraftJson } from '../../application/authoring/draftExport'
 import type { PortableProjectFilePort } from '../../application/authoring/portableProjectFilePort'
 import { evaluateDraftQuality } from '../../domain/authoring/qualityEvaluator'
@@ -79,6 +80,40 @@ function seedStore(repository: LocalStorageAuthoringProjectRepository) {
 }
 
 describe('Authoring project library UI', () => {
+  it('exports the draft as an EPUB with the author from the publication details', async () => {
+    const repository = createRepository()
+    seedStore(repository)
+    const exported: TextFileExport[] = []
+    const exporter = {
+      exportFile: vi.fn(async (file: TextFileExport) => {
+        exported.push(file)
+        return { status: 'saved' as const, filename: file.filename }
+      }),
+    }
+    render(<AuthoringPreviewScreen gatewayClient={createGatewayClient()} onBack={vi.fn()} projectRepository={repository} textFileExportPort={exporter} />)
+    expect(screen.getByText(/作者會寫成「未署名」/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('作者名稱'), { target: { value: '林澄' } })
+    expect(screen.getByText(/作者會寫成「林澄」/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('草稿標題'), { target: { value: '潮汐/檔案' } })
+    const group = screen.getByRole('group', { name: '電子書檔案匯出' })
+    const button = within(group).getByRole('button', { name: '匯出 EPUB 電子書' })
+    fireEvent.click(button)
+    const saved = await within(group).findByRole('status')
+    expect(saved).toHaveTextContent('已儲存 潮汐-檔案.epub')
+    expect(button).toHaveAccessibleDescription(saved.textContent ?? '')
+
+    expect(exported[0]).toMatchObject({ filename: '潮汐-檔案.epub', mimeType: 'application/epub+zip' })
+    const book = Buffer.from(exported[0].content, 'base64').toString('utf8')
+    expect(book.startsWith('PK')).toBe(true)
+    expect(book).toContain('<dc:title>潮汐/檔案</dc:title>')
+    expect(book).toContain('<dc:creator>林澄</dc:creator>')
+    expect(book).toContain('urn:innovative-novels:draft:project-a')
+
+    fireEvent.change(screen.getByLabelText('草稿標題'), { target: { value: '' } })
+    expect(button).toBeDisabled()
+  })
+
   it('exports editable Draft JSON, preserving the project through cancellation, failure and retry', async () => {
     const repository = createRepository()
     seedStore(repository)
@@ -124,7 +159,7 @@ describe('Authoring project library UI', () => {
     const port: PortableProjectFilePort = { download, read: vi.fn() }
     render(<AuthoringPreviewScreen gatewayClient={createGatewayClient()} onBack={vi.fn()} projectRepository={repository} portableProjectFilePort={port} />)
     const original = repository.load()
-    const button = screen.getByRole('button', { name: 'Export Current Project' })
+    const button = screen.getByRole('button', { name: '匯出目前專案' })
     const group = screen.getByRole('group', { name: '專案檔案匯出' })
     fireEvent.click(button)
     fireEvent.click(button)
@@ -153,7 +188,7 @@ describe('Authoring project library UI', () => {
     const original = repository.load()
     const projectGroup = screen.getByRole('group', { name: '專案檔案匯出' })
     const draftGroup = screen.getByRole('group', { name: '草稿檔案匯出' })
-    const projectButton = within(projectGroup).getByRole('button', { name: 'Export Current Project' })
+    const projectButton = within(projectGroup).getByRole('button', { name: '匯出目前專案' })
 
     fireEvent.click(projectButton)
     expect(await within(projectGroup).findByRole('status')).toHaveTextContent('已取消匯出')
@@ -180,9 +215,9 @@ describe('Authoring project library UI', () => {
     const download = vi.fn(() => new Promise<{ status: 'saved'; filename: string }>((resolve) => { complete = resolve }))
     render(<AuthoringPreviewScreen gatewayClient={createGatewayClient()} onBack={vi.fn()} projectRepository={repository} portableProjectFilePort={{ download, read: vi.fn() }} />)
     const original = repository.load()
-    const button = screen.getByRole('button', { name: 'Export Current Project' })
+    const button = screen.getByRole('button', { name: '匯出目前專案' })
     fireEvent.click(button)
-    fireEvent.change(screen.getByLabelText('Current Project'), { target: { value: 'project-b' } })
+    fireEvent.change(screen.getByLabelText('目前專案'), { target: { value: 'project-b' } })
     complete({ status: 'saved', filename: 'project-a.json' })
     await waitFor(() => expect(button).toBeEnabled())
     expect(within(screen.getByRole('group', { name: '專案檔案匯出' })).queryByRole('status')).not.toBeInTheDocument()
@@ -212,7 +247,7 @@ describe('Authoring project library UI', () => {
     expect(screen.getByDisplayValue('A canon')).toBeInTheDocument()
     expect(screen.queryByText(/損壞的草稿專案/)).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-b' },
     })
     expect(screen.getByText('B Draft')).toBeInTheDocument()
@@ -222,15 +257,15 @@ describe('Authoring project library UI', () => {
     fireEvent.change(screen.getByLabelText('草稿標題'), {
       target: { value: 'B Draft Edited' },
     })
-    fireEvent.change(screen.getByLabelText('New Character name'), {
+    fireEvent.change(screen.getByLabelText('新角色名稱'), {
       target: { value: 'B only character' },
     })
-    fireEvent.change(screen.getByLabelText('New Character notes'), {
+    fireEvent.change(screen.getByLabelText('新角色備註'), {
       target: { value: 'B only notes' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Add Character' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增角色' }))
 
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-a' },
     })
     expect(screen.getByText('A Draft')).toBeInTheDocument()
@@ -254,7 +289,7 @@ describe('Authoring project library UI', () => {
       })
     }
 
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-b' },
     })
     view.unmount()
@@ -265,7 +300,7 @@ describe('Authoring project library UI', () => {
         projectRepository={repository}
       />,
     )
-    expect(screen.getByLabelText('Current Project')).toHaveValue('project-b')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('project-b')
     expect(screen.getByText('B Draft Edited')).toBeInTheDocument()
     expect(screen.getByDisplayValue('B only character')).toBeInTheDocument()
   })
@@ -292,20 +327,20 @@ describe('Authoring project library UI', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('Project name'), {
+    fireEvent.change(screen.getByLabelText('專案名稱'), {
       target: { value: '  Renamed Project  ' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Project' }))
+    fireEvent.click(screen.getByRole('button', { name: '重新命名專案' }))
     expect(screen.getByRole('option', { name: 'Renamed Project' })).toBeInTheDocument()
     expect(screen.getByText('Existing Draft')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('New project name'), {
+    fireEvent.change(screen.getByLabelText('新專案名稱'), {
       target: { value: 'New Blank Project' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'New Project' }))
+    fireEvent.click(screen.getByRole('button', { name: '新增專案' }))
     expect(screen.getByRole('option', { name: 'New Blank Project' })).toBeInTheDocument()
     expect(screen.queryByText('Existing Draft')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Current Project')).not.toHaveValue('project-a')
+    expect(screen.getByLabelText('目前專案')).not.toHaveValue('project-a')
 
     const loaded = repository.load()
     expect(loaded.ok).toBe(true)
@@ -352,26 +387,26 @@ describe('Authoring project library UI', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('Published Book'), {
+    fireEvent.change(screen.getByLabelText('已發布的書'), {
       target: { value: 'book-tide-archive' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Continue Published Book' }))
+    fireEvent.click(screen.getByRole('button', { name: '續寫已發布的書' }))
     expect(await screen.findByRole('heading', { name: '潮汐檔案' })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(10)
 
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-b' },
     })
     expect(screen.queryByRole('heading', { name: '潮汐檔案' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Base fingerprint captured/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/的內容指紋/)).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-a' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Continuation Prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: '產生續寫提示' }))
     expect(
       (screen.getByRole('textbox', {
-        name: 'Generated Continuation Prompt',
+        name: '產生的續寫提示',
       }) as HTMLTextAreaElement).value,
     ).toContain('starting at sequence 11')
 
@@ -414,7 +449,7 @@ describe('Authoring project library UI', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export Current Project' }))
+    fireEvent.click(screen.getByRole('button', { name: '匯出目前專案' }))
     expect(portableDownload).toHaveBeenCalledTimes(1)
     expect(portableDownload.mock.calls[0]?.[0]).toBe(
       'innovative-novels-project-潮汐檔案續寫.json',
@@ -430,12 +465,12 @@ describe('Authoring project library UI', () => {
       projectId: 'project-a',
       name: '潮汐檔案續寫',
     })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Export Current Project' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: '匯出目前專案' })).toBeEnabled())
 
-    fireEvent.change(screen.getByLabelText('Import Project file'), {
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), {
       target: { files: [new File(['portable'], 'project.json', { type: 'text/plain' })] },
     })
-    await waitFor(() => expect(screen.getByLabelText('Current Project')).toHaveValue('project-imported'))
+    await waitFor(() => expect(screen.getByLabelText('目前專案')).toHaveValue('project-imported'))
 
     const loaded = repository.load()
     expect(loaded.ok).toBe(true)
@@ -474,12 +509,12 @@ describe('Authoring project library UI', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText('Import Project file'), {
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), {
       target: { files: [new File(['portable'], 'project.json')] },
     })
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The selected file is not valid JSON.',
+      '選擇的檔案不是有效的 JSON。',
     )
     expect(window.localStorage.getItem('innovative-novels:authoring-projects:v1')).toBe(before)
     const loaded = repository.load()
@@ -646,7 +681,7 @@ describe('Authoring project library UI', () => {
       ),
     ).toBeInTheDocument()
     await waitFor(() =>
-      expect(screen.getByLabelText('Current Project')).toHaveValue('unused-id'),
+      expect(screen.getByLabelText('目前專案')).toHaveValue('unused-id'),
     )
     expect(screen.getByRole('option', { name: '回復的草稿' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: '潮汐檔案續寫' })).toBeInTheDocument()
@@ -888,7 +923,7 @@ describe('Authoring project library UI', () => {
       target: { files: [new File(['backup'], 'backup.json')] },
     })
     expect(resolvers).toHaveLength(1)
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-b' },
     })
     resolvers[0]?.({
@@ -906,7 +941,7 @@ describe('Authoring project library UI', () => {
       target: { files: [new File(['backup'], 'other.json')] },
     })
     expect(resolvers).toHaveLength(2)
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-a' },
     })
     resolvers[1]?.({ ok: true, text: backup })
@@ -958,7 +993,7 @@ describe('Authoring project library UI', () => {
 
     // The alert is library-scoped, not tied to the active project:
     // switching afterwards must not silently drop it.
-    fireEvent.change(screen.getByLabelText('Current Project'), {
+    fireEvent.change(screen.getByLabelText('目前專案'), {
       target: { value: 'project-b' },
     })
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -1227,7 +1262,7 @@ describe('Authoring project library UI', () => {
     // re-import preview; confirming the re-import switches to the
     // recovered project and must not silently discard the draft
     // preview (the user would have to re-select the draft file).
-    fireEvent.change(screen.getByLabelText('Import Project file'), {
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), {
       target: { files: [new File(['draft'], 'draft.json')] },
     })
     expect(

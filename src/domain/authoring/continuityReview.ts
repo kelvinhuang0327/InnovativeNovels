@@ -166,7 +166,7 @@ function requiredText(
     return {
       error: {
         code: 'REQUIRED_FIELD_INVALID',
-        message: `${field} must be a non-empty trimmed string.`,
+        message: `${field} 必須是非空字串，前後不可有空白。`,
         path: `${path}.${field}`,
       },
     }
@@ -186,7 +186,7 @@ function parseProposal(
       ok: false,
       error: {
         code: 'PROPOSAL_NOT_OBJECT',
-        message: 'Each proposal must be an object.',
+        message: '每一項提案都必須是物件。',
         path,
       },
     }
@@ -197,7 +197,7 @@ function parseProposal(
       ok: false,
       error: {
         code: 'UNKNOWN_PROPOSAL_TYPE',
-        message: 'Each proposal must have a recognized type.',
+        message: '每一項提案都必須有可辨識的 type。',
         path: `${path}.type`,
       },
     }
@@ -219,7 +219,7 @@ function parseProposal(
       ok: false,
       error: {
         code: 'UNKNOWN_PROPOSAL_TYPE',
-        message: `Unknown proposal type: ${type}.`,
+        message: `無法辨識的提案類型：${type}。`,
         path: `${path}.type`,
       },
     }
@@ -230,7 +230,7 @@ function parseProposal(
       ok: false,
       error: {
         code: 'PROPOSAL_FIELDS_INVALID',
-        message: `${type} contains unexpected or missing fields.`,
+        message: `${type} 的欄位有缺少或多餘。`,
         path,
       },
     }
@@ -275,14 +275,14 @@ export function parseContinuityReviewProposals(
   } catch {
     return {
       ok: false,
-      errors: [{ code: 'INVALID_JSON', message: 'Response must be raw JSON only.' }],
+      errors: [{ code: 'INVALID_JSON', message: '回應必須是純 JSON。' }],
     }
   }
 
   if (!isRecord(parsed)) {
     return {
       ok: false,
-      errors: [{ code: 'ROOT_NOT_OBJECT', message: 'Root JSON value must be an object.' }],
+      errors: [{ code: 'ROOT_NOT_OBJECT', message: 'JSON 的最外層必須是物件。' }],
     }
   }
   if (!hasExactFields(parsed, ['proposals'])) {
@@ -291,7 +291,7 @@ export function parseContinuityReviewProposals(
       errors: [
         {
           code: 'ROOT_FIELDS_INVALID',
-          message: 'Root object must contain exactly the proposals field.',
+          message: '最外層物件只能有 proposals 欄位。',
         },
       ],
     }
@@ -299,7 +299,7 @@ export function parseContinuityReviewProposals(
   if (!Array.isArray(parsed.proposals)) {
     return {
       ok: false,
-      errors: [{ code: 'PROPOSALS_NOT_ARRAY', message: 'proposals must be an array.' }],
+      errors: [{ code: 'PROPOSALS_NOT_ARRAY', message: 'proposals 必須是陣列。' }],
     }
   }
 
@@ -333,10 +333,10 @@ function classifyOne(
   if (proposal.type === 'ADD_CHARACTER') {
     const name = normalizeComparable(proposal.name)
     if (state.characterNames.has(name)) {
-      return { validity: 'CONFLICT', conflictReason: 'Character already exists.' }
+      return { validity: 'CONFLICT', conflictReason: '這個角色已經存在。' }
     }
     if (state.characterNames.size >= STORY_BIBLE_LIMITS.characters) {
-      return { validity: 'CONFLICT', conflictReason: 'Character limit would be exceeded.' }
+      return { validity: 'CONFLICT', conflictReason: '會超過角色數量上限。' }
     }
     state.characterNames.add(name)
     return { validity: 'VALID' }
@@ -345,16 +345,16 @@ function classifyOne(
   if (proposal.type === 'UPDATE_CHARACTER') {
     return state.characterNames.has(normalizeComparable(proposal.name))
       ? { validity: 'VALID' }
-      : { validity: 'CONFLICT', conflictReason: 'Target character does not exist.' }
+      : { validity: 'CONFLICT', conflictReason: '找不到要更新的角色。' }
   }
 
   if (proposal.type === 'ADD_WORLD_RULE') {
     const text = normalizeComparable(proposal.text)
     if (state.worldRules.has(text)) {
-      return { validity: 'CONFLICT', conflictReason: 'Equivalent world rule already exists.' }
+      return { validity: 'CONFLICT', conflictReason: '已有相同的世界規則。' }
     }
     if (state.worldRules.size >= STORY_BIBLE_LIMITS.worldRules) {
-      return { validity: 'CONFLICT', conflictReason: 'World rule limit would be exceeded.' }
+      return { validity: 'CONFLICT', conflictReason: '會超過世界規則數量上限。' }
     }
     state.worldRules.add(text)
     return { validity: 'VALID' }
@@ -363,10 +363,10 @@ function classifyOne(
   if (proposal.type === 'ADD_OPEN_THREAD') {
     const text = normalizeComparable(proposal.text)
     if (state.openThreads.has(text)) {
-      return { validity: 'CONFLICT', conflictReason: 'Equivalent open thread already exists.' }
+      return { validity: 'CONFLICT', conflictReason: '已有相同的待解決線索。' }
     }
     if (state.openThreads.size >= STORY_BIBLE_LIMITS.openThreads) {
-      return { validity: 'CONFLICT', conflictReason: 'Open thread limit would be exceeded.' }
+      return { validity: 'CONFLICT', conflictReason: '會超過待解決線索數量上限。' }
     }
     state.openThreads.add(text)
     return { validity: 'VALID' }
@@ -375,7 +375,7 @@ function classifyOne(
   if (proposal.type === 'RESOLVE_OPEN_THREAD') {
     const text = normalizeComparable(proposal.text)
     if (!state.openThreads.has(text)) {
-      return { validity: 'CONFLICT', conflictReason: 'Exact open thread does not exist.' }
+      return { validity: 'CONFLICT', conflictReason: '找不到完全相同的待解決線索。' }
     }
     state.openThreads.delete(text)
     return { validity: 'VALID' }
@@ -383,10 +383,10 @@ function classifyOne(
 
   const text = normalizeComparable(proposal.text)
   if (state.styleNotes.has(text)) {
-    return { validity: 'CONFLICT', conflictReason: 'Equivalent style note already exists.' }
+    return { validity: 'CONFLICT', conflictReason: '已有相同的風格筆記。' }
   }
   if (state.styleNotes.size >= STORY_BIBLE_LIMITS.styleNotes) {
-    return { validity: 'CONFLICT', conflictReason: 'Style note limit would be exceeded.' }
+    return { validity: 'CONFLICT', conflictReason: '會超過風格筆記數量上限。' }
   }
   state.styleNotes.add(text)
   return { validity: 'VALID' }
@@ -491,7 +491,7 @@ function serializeStoryBible(storyBible: StoryBibleV1): string {
 async function sha256(value: string): Promise<string> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) {
-    throw new Error('Web Crypto SHA-256 is unavailable.')
+    throw new Error('這個瀏覽器無法計算內容指紋。')
   }
   const digest = await subtle.digest('SHA-256', new TextEncoder().encode(value))
   return Array.from(new Uint8Array(digest))
@@ -506,7 +506,7 @@ export async function fingerprintContinuityDraftRange(
 ): Promise<string> {
   const serialized = serializeDraftRange(draft, reviewedFromSequence, reviewedToSequence)
   if (serialized === undefined) {
-    throw new Error('The requested Draft review range is not contiguous and available.')
+    throw new Error('要審閱的草稿章節不連續或不存在。')
   }
   return sha256(serialized)
 }
@@ -524,7 +524,7 @@ export function buildContinuityReviewPrompt(
 ): { readonly ok: true; readonly prompt: string } | { readonly ok: false; readonly message: string } {
   const selected = draftRange(draft, reviewedFromSequence, reviewedToSequence)
   if (!selected) {
-    return { ok: false, message: 'The selected Draft review range is unavailable or not contiguous.' }
+    return { ok: false, message: '選取的草稿章節不連續或不存在。' }
   }
 
   const selectedChapterPayload = selected.map((chapter) => ({
@@ -713,7 +713,7 @@ export async function createContinuityReviewBatch({
     count < MIN_CONTINUITY_REVIEW_BATCH_SIZE ||
     count > MAX_CONTINUITY_REVIEW_BATCH_SIZE
   ) {
-    return { ok: false, message: 'A continuity review batch must contain 1 to 5 contiguous chapters.' }
+    return { ok: false, message: '每次連貫性審閱必須是 1 到 5 個連續章節。' }
   }
   const prompt = buildContinuityReviewPrompt(
     draft,
@@ -745,7 +745,7 @@ export async function createContinuityReviewBatch({
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Unable to fingerprint continuity review inputs.',
+      message: error instanceof Error ? error.message : '無法計算審閱內容的指紋。',
     }
   }
 }
@@ -777,9 +777,9 @@ export function decideContinuityReviewProposal(
   | { readonly ok: true; readonly batch: ContinuityReviewBatchV1 }
   | { readonly ok: false; readonly message: string } {
   const current = batch.proposals[index]
-  if (!current) return { ok: false, message: 'Proposal not found.' }
+  if (!current) return { ok: false, message: '找不到這項提案。' }
   if (decision === 'ACCEPT' && current.validity === 'CONFLICT') {
-    return { ok: false, message: current.conflictReason ?? 'Conflicting proposals cannot be accepted.' }
+    return { ok: false, message: current.conflictReason ?? '有衝突的提案不能接受。' }
   }
   const proposals = batch.proposals.map((proposal, proposalIndex) =>
     proposalIndex === index ? { ...proposal, decision } : proposal,
@@ -832,6 +832,17 @@ function applyProposal(
   return { ...storyBible, styleNotes: [...storyBible.styleNotes, proposal.text] }
 }
 
+export interface ContinuityReviewFailure {
+  readonly ok: false
+  readonly message: string
+  /** The batch no longer matches its Draft range or Story Bible. */
+  readonly stale?: true
+}
+
+function staleBatch(): ContinuityReviewFailure {
+  return { ok: false, message: '這批連貫性審閱已過期，請重新產生。', stale: true }
+}
+
 export async function applyAcceptedContinuityReview({
   batch,
   draft,
@@ -844,18 +855,18 @@ export async function applyAcceptedContinuityReview({
   readonly activeProjectId?: string
 }): Promise<
   | { readonly ok: true; readonly storyBible: StoryBibleV1; readonly batch: ContinuityReviewBatchV1 }
-  | { readonly ok: false; readonly message: string }
+  | ContinuityReviewFailure
 > {
-  if (batch.status === 'STALE') return { ok: false, message: 'This continuity review batch is STALE. Regenerate it.' }
-  if (batch.status === 'APPLIED') return { ok: false, message: 'Accepted proposals have already been applied.' }
+  if (batch.status === 'STALE') return staleBatch()
+  if (batch.status === 'APPLIED') return { ok: false, message: '已接受的提案先前已套用。' }
   if (batch.status !== 'PROPOSALS_IMPORTED' && batch.status !== 'READY_TO_APPLY') {
-    return { ok: false, message: 'Parse proposals before applying this review batch.' }
+    return { ok: false, message: '請先讀取提案，再套用這批審閱。' }
   }
   if (batch.projectId !== undefined && batch.projectId !== activeProjectId) {
-    return { ok: false, message: 'This review batch belongs to another active project.' }
+    return { ok: false, message: '這批審閱屬於另一個專案。' }
   }
   if (batch.proposals.some((proposal) => proposal.decision === 'PENDING')) {
-    return { ok: false, message: 'Every imported proposal must be explicitly accepted or rejected before applying.' }
+    return { ok: false, message: '套用前，每一項提案都必須先接受或拒絕。' }
   }
   try {
     const [draftFingerprint, bibleFingerprint] = await Promise.all([
@@ -863,7 +874,7 @@ export async function applyAcceptedContinuityReview({
       fingerprintStoryBible(storyBible),
     ])
     if (draftFingerprint !== batch.sourceDraftFingerprint || bibleFingerprint !== batch.sourceBibleFingerprint) {
-      return { ok: false, message: 'This continuity review batch is STALE. Regenerate it.' }
+      return staleBatch()
     }
     const accepted = batch.proposals
       .filter((record) => record.decision === 'ACCEPT')
@@ -871,14 +882,14 @@ export async function applyAcceptedContinuityReview({
     const classifications = classifyContinuityProposals(storyBible, accepted)
     const conflict = classifications.find((classification) => classification.validity === 'CONFLICT')
     if (conflict) {
-      return { ok: false, message: conflict.conflictReason ?? 'An accepted proposal is no longer valid.' }
+      return { ok: false, message: conflict.conflictReason ?? '有一項已接受的提案不再有效。' }
     }
     let nextStoryBible = storyBible
     for (const proposal of accepted) {
       nextStoryBible = applyProposal(nextStoryBible, proposal)
     }
     if (validateStoryBible(nextStoryBible).length > 0) {
-      return { ok: false, message: 'Accepted proposals exceed Story Bible bounds or validation rules.' }
+      return { ok: false, message: '已接受的提案超過故事設定集的上限或規則。' }
     }
     const appliedStoryBibleFingerprint = await fingerprintStoryBible(nextStoryBible)
     return {
@@ -897,7 +908,7 @@ export async function applyAcceptedContinuityReview({
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Continuity review could not be applied safely.',
+      message: error instanceof Error ? error.message : '無法安全套用連貫性審閱。',
     }
   }
 }
@@ -916,21 +927,21 @@ export async function completeContinuityReview({
   readonly currentCheckpoint: number
 }): Promise<
   | { readonly ok: true; readonly checkpoint: number; readonly batch: ContinuityReviewBatchV1 }
-  | { readonly ok: false; readonly message: string }
+  | ContinuityReviewFailure
 > {
-  if (batch.status === 'STALE') return { ok: false, message: 'This continuity review batch is STALE. Regenerate it.' }
-  if (batch.status === 'DRAFT') return { ok: false, message: 'Parse proposals or import an explicit zero-proposal response before completing review.' }
+  if (batch.status === 'STALE') return staleBatch()
+  if (batch.status === 'DRAFT') return { ok: false, message: '完成審閱前，請先讀取提案；沒有提案時，也請匯入空的提案清單。' }
   if (batch.projectId !== undefined && batch.projectId !== activeProjectId) {
-    return { ok: false, message: 'This review batch belongs to another active project.' }
+    return { ok: false, message: '這批審閱屬於另一個專案。' }
   }
   if (batch.reviewedFromSequence !== currentCheckpoint + 1) {
-    return { ok: false, message: 'The review checkpoint changed. Regenerate this batch.' }
+    return { ok: false, message: '審閱進度已變更，請重新產生這批審閱。' }
   }
   if (batch.proposals.some((proposal) => proposal.decision === 'PENDING')) {
-    return { ok: false, message: 'Every imported proposal must be explicitly accepted or rejected before completing review.' }
+    return { ok: false, message: '完成審閱前，每一項提案都必須先接受或拒絕。' }
   }
   if (batch.proposals.some((proposal) => proposal.decision === 'ACCEPT' && !proposal.applied)) {
-    return { ok: false, message: 'All accepted proposals must be applied before completing review.' }
+    return { ok: false, message: '完成審閱前，必須先套用所有已接受的提案。' }
   }
   try {
     const draftFingerprint = await fingerprintContinuityDraftRange(
@@ -939,13 +950,13 @@ export async function completeContinuityReview({
       batch.reviewedToSequence,
     )
     if (draftFingerprint !== batch.sourceDraftFingerprint) {
-      return { ok: false, message: 'This continuity review batch is STALE. Regenerate it.' }
+      return staleBatch()
     }
     const bibleFingerprint = await fingerprintStoryBible(storyBible)
     const expectedBibleFingerprint =
       batch.status === 'APPLIED' ? batch.appliedStoryBibleFingerprint : batch.sourceBibleFingerprint
     if (bibleFingerprint !== expectedBibleFingerprint) {
-      return { ok: false, message: 'This continuity review batch is STALE. Regenerate it.' }
+      return staleBatch()
     }
     return {
       ok: true,
@@ -955,7 +966,7 @@ export async function completeContinuityReview({
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : 'Continuity review could not be completed safely.',
+      message: error instanceof Error ? error.message : '無法安全完成連貫性審閱。',
     }
   }
 }

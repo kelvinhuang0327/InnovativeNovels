@@ -184,7 +184,7 @@ export function parsePortableAuthoringProject(
   if (hasDuplicateJsonObjectKeys(serialized)) {
     return parseError(
       'DUPLICATE_FIELDS',
-      'Portable project JSON contains duplicate object fields and was rejected.',
+      '專案 JSON 含重複欄位，未匯入。',
     )
   }
 
@@ -192,34 +192,34 @@ export function parsePortableAuthoringProject(
   try {
     candidate = JSON.parse(serialized)
   } catch {
-    return parseError('INVALID_JSON', 'The selected file is not valid JSON.')
+    return parseError('INVALID_JSON', '選擇的檔案不是有效的 JSON。')
   }
 
   if (!isRecord(candidate)) {
-    return parseError('ROOT_NOT_OBJECT', 'Portable project JSON must have an object root.')
+    return parseError('ROOT_NOT_OBJECT', '專案 JSON 的最外層必須是物件。')
   }
   if (!hasExactFields(candidate, TOP_LEVEL_FIELDS)) {
     return parseError(
       'PORTABLE_FIELDS_INVALID',
-      'Portable project JSON must contain exactly format, version, and project.',
+      '專案 JSON 只能有 format、version 與 project 三個欄位。',
     )
   }
   if (candidate.format !== PORTABLE_AUTHORING_PROJECT_FORMAT) {
     return parseError(
       'WRONG_FORMAT',
-      'This file is not an InnovativeNovels portable Authoring Project.',
+      '這不是本 App 匯出的創作專案檔。',
     )
   }
   if (candidate.version !== PORTABLE_AUTHORING_PROJECT_VERSION) {
     return parseError(
       'UNSUPPORTED_VERSION',
-      `Portable Authoring Project version ${String(candidate.version)} is not supported.`,
+      `不支援版本 ${String(candidate.version)} 的創作專案檔。`,
     )
   }
   if (!isRecord(candidate.project) || !hasExactFields(candidate.project, PROJECT_FIELDS)) {
     return parseError(
       'PROJECT_FIELDS_INVALID',
-      'Portable project data must contain exactly projectId, name, and session.',
+      '專案資料只能有 projectId、name 與 session 三個欄位。',
     )
   }
 
@@ -234,7 +234,7 @@ export function parsePortableAuthoringProject(
   ) {
     return parseError(
       'PROJECT_FIELDS_INVALID',
-      'Portable project name and source project identity must be valid strings.',
+      '專案名稱與來源識別碼必須是有效字串。',
     )
   }
 
@@ -242,16 +242,16 @@ export function parsePortableAuthoringProject(
   try {
     serializedSession = JSON.stringify(candidate.project.session)
   } catch {
-    return parseError('MALFORMED_SESSION', 'Portable project session could not be read.')
+    return parseError('MALFORMED_SESSION', '無法讀取專案檔內的創作內容。')
   }
   if (!serializedSession) {
-    return parseError('MALFORMED_SESSION', 'Portable project session could not be read.')
+    return parseError('MALFORMED_SESSION', '無法讀取專案檔內的創作內容。')
   }
   const session = parseAuthoringSession(serializedSession)
   if (!session) {
     return parseError(
       'MALFORMED_SESSION',
-      'Portable project contains an invalid Authoring Session.',
+      '專案檔內的創作內容無效。',
     )
   }
 

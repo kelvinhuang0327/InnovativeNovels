@@ -12,6 +12,7 @@ import {
   evaluateDraftQuality,
   type DraftQualityResult,
 } from '../../domain/authoring/qualityEvaluator'
+import { proseToParagraphs } from './proseParagraphs'
 
 export type AgentDraftImportResult =
   | {
@@ -24,15 +25,6 @@ export type AgentDraftImportResult =
       readonly ok: false
       readonly errors: readonly AgentDraftValidationError[]
     }
-
-function proseToParagraphs(prose: string): readonly string[] {
-  return prose
-    .replace(/\r\n?/g, '\n')
-    .trim()
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph.length > 0)
-}
 
 export function mapAgentDraftExchangeToGeneratedDraft(
   exchange: AgentDraftExchange,

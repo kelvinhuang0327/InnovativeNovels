@@ -28,7 +28,12 @@ export class PlatformTextFileExportAdapter implements TextFileExportPort {
     if (platform === 'ios' || platform === 'android') return this.native.exportFile(file)
     // Never claim a WebView download succeeded on a platform without the native plugin.
     if (platform !== 'web') throw new Error('Native file export unavailable')
-    const blob = new Blob([file.content], { type: `${file.mimeType};charset=utf-8` })
+    const blob =
+      file.mimeType === 'application/epub+zip'
+        ? new Blob([Uint8Array.from(atob(file.content), (byte) => byte.charCodeAt(0))], {
+            type: file.mimeType,
+          })
+        : new Blob([file.content], { type: `${file.mimeType};charset=utf-8` })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url

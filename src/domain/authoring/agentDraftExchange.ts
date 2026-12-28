@@ -60,7 +60,7 @@ function unsupportedFieldErrors(
     .filter((key) => !allowedFields.has(key))
     .map((key) => ({
       code: 'UNSUPPORTED_FIELD',
-      message: `不支援欄位：${pathPrefix}.${key}。Agent JSON 不得控制發佈、書籍識別或存取權限。`,
+      message: `不支援欄位：${pathPrefix}.${key}。AI 回傳的 JSON 不得控制發布、書籍識別或存取權限。`,
       path: `${pathPrefix}.${key}`,
     }))
 }
@@ -91,7 +91,7 @@ function parseChapter(
   const prose = value.prose
   const metadata = value.metadata === undefined ? undefined : parseChapterContinuityMetadata(value.metadata)
   if (value.metadata !== undefined && metadata === undefined) {
-    errors.push({ code: 'CHAPTER_METADATA_INVALID', message: `${path}.metadata 必須符合有界的章節觀察欄位；不得包含發佈或存取設定。`, path: `${path}.metadata` })
+    errors.push({ code: 'CHAPTER_METADATA_INVALID', message: `${path}.metadata 必須符合章節觀察資料的欄位與長度限制；不得包含發布或存取設定。`, path: `${path}.metadata` })
   }
 
   if (!Number.isInteger(sequence) || (sequence as number) < 1) {
@@ -145,7 +145,7 @@ export function parseAgentDraftExchange(
       errors: [
         {
           code: 'INVALID_JSON',
-          message: 'JSON 語法無效。請貼上 raw JSON object only，不要加入說明文字或 Markdown code fence。',
+          message: 'JSON 語法無效。請只貼上純 JSON 物件，不要加入說明文字或 Markdown 程式碼框。',
         },
       ],
     }
@@ -157,7 +157,7 @@ export function parseAgentDraftExchange(
       errors: [
         {
           code: 'ROOT_OBJECT_REQUIRED',
-          message: 'Agent 回應的根內容必須是 JSON 物件。',
+          message: 'AI 回應的最外層必須是 JSON 物件。',
           path: '$',
         },
       ],
@@ -216,7 +216,7 @@ export function parseAgentDraftExchange(
     if (count > 1) {
       errors.push({
         code: 'DUPLICATE_SEQUENCE',
-        message: `章節 sequence ${sequence} 重複，不能轉換成 Draft。`,
+        message: `章號（sequence）${sequence} 重複，不能轉換成草稿。`,
         path: '$.chapters.sequence',
       })
     }
@@ -231,7 +231,7 @@ export function parseAgentDraftExchange(
       if (sequence !== expectedSequence) {
         errors.push({
           code: 'SEQUENCE_GAP',
-          message: `章節 sequence 必須從 1 連續排列；目前缺少 ${expectedSequence}。`,
+          message: `章號（sequence）必須從 1 連續排列；目前缺少 ${expectedSequence}。`,
           path: '$.chapters.sequence',
         })
         break

@@ -19,6 +19,7 @@ public class LocalFileExportRulesTest {
 
     private static final String JSON = "application/json";
     private static final String TEXT = "text/plain";
+    private static final String EPUB = "application/epub+zip";
     private static final int LIMIT = 15 * 1024 * 1024;
 
     @Parameters(name = "{0}")
@@ -46,6 +47,10 @@ public class LocalFileExportRulesTest {
                 { "dot filename", "..", "{}", JSON, false },
                 { "json extension with text type", "backup.json", "{}", TEXT, false },
                 { "txt extension with json type", "notes.txt", "{}", JSON, false },
+                { "epub", "潮汐.epub", "PK", EPUB, true },
+                { "epub extension with json type", "book.epub", "{}", JSON, false },
+                { "json extension with epub type", "backup.json", "PK", EPUB, false },
+                { "empty epub", "book.epub", "", EPUB, false },
                 { "unsupported type", "page.html", "<p>", "text/html", false },
                 { "missing type", "backup.json", "{}", null, false }
             }

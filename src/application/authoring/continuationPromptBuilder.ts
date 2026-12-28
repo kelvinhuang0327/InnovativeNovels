@@ -87,7 +87,7 @@ export function buildContinuationPrompt(
   if (quality.hardFailures.length > 0) {
     return {
       ok: false,
-      message: '目前 Draft 有硬性驗證失敗，請先修正後再續寫。',
+      message: '目前草稿有必須修正的問題，請先修正後再續寫。',
     }
   }
 

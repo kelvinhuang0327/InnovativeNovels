@@ -23,7 +23,7 @@ export class BrowserPortableProjectFileAdapter implements PortableProjectFilePor
       return {
         ok: false,
         code: 'OVERSIZED_FILE',
-        message: 'The selected project file is too large to import safely (maximum 15 MB).',
+        message: '選擇的專案檔案超過 15 MB，無法安全匯入。',
       }
     }
 
@@ -33,7 +33,7 @@ export class BrowserPortableProjectFileAdapter implements PortableProjectFilePor
       return {
         ok: false,
         code: 'UNREADABLE_FILE',
-        message: 'The selected project file could not be read.',
+        message: '無法讀取選擇的專案檔案。',
       }
     }
   }

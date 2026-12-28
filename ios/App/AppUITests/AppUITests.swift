@@ -271,12 +271,12 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(openAuthoring.isHittable, "Manual authoring entry could not be reached by scrolling")
         openAuthoring.tap()
         XCTAssertTrue(app.staticTexts["AI 創作預覽"].waitForExistence(timeout: 10.0))
-        let unavailableNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "此版本尚未提供內建 AI 生成")).firstMatch
+        let unavailableNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "尚未接通本機 AI 服務")).firstMatch
         XCTAssertTrue(unavailableNotice.waitForExistence(timeout: 10.0), "Missing explanation of unavailable generation")
         let preview = app.buttons["產生草稿預覽"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10.0))
         XCTAssertFalse(preview.isEnabled, "Native build must not offer a development-only gateway")
-        let importDraft = app.buttons["Import Structured Draft"]
+        let importDraft = app.buttons["匯入草稿"]
         XCTAssertTrue(importDraft.waitForExistence(timeout: 10.0), "Manual draft import is missing")
         XCTAssertTrue(importDraft.isEnabled)
         attachScreenshot(name: "NativeManualAuthoringAvailability")

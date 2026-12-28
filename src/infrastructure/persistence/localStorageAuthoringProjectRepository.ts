@@ -154,7 +154,7 @@ function defaultProjectName(session: AuthoringSession): string {
   return (
     session.draft?.title?.trim() ||
     session.spec.titleHint?.trim() ||
-    'Untitled Project'
+    '未命名專案'
   )
 }
 
@@ -273,7 +273,7 @@ export class LocalStorageAuthoringProjectRepository
         if (!parsed) {
           return {
             ok: false,
-            message: 'Authoring project library data is malformed and was not changed.',
+            message: '創作專案庫的資料已損壞，未做任何變更。',
           }
         }
         const { store } = parsed
@@ -283,7 +283,7 @@ export class LocalStorageAuthoringProjectRepository
         ) {
           return {
             ok: false,
-            message: 'Authoring project library fallback could not be saved safely.',
+            message: '無法安全保存修復後的創作專案庫。',
           }
         }
         return {
@@ -312,7 +312,7 @@ export class LocalStorageAuthoringProjectRepository
       if (!this.save(store)) {
         return {
           ok: false,
-          message: 'Authoring project library could not be saved. Existing authoring data was preserved.',
+          message: '無法保存創作專案庫，原有創作資料已保留。',
         }
       }
       const readBack = this.storage.getItem(AUTHORING_PROJECTS_STORAGE_KEY)
@@ -321,12 +321,12 @@ export class LocalStorageAuthoringProjectRepository
         ? { ok: true, store: restored }
         : {
             ok: false,
-            message: 'Authoring project library could not be verified after saving.',
+            message: '保存後無法確認創作專案庫的內容。',
           }
     } catch {
       return {
         ok: false,
-        message: 'Authoring project library could not be loaded safely.',
+        message: '無法安全載入創作專案庫。',
       }
     }
   }
@@ -414,12 +414,12 @@ export class LocalStorageAuthoringProjectRepository
   ): AuthoringProjectLoadResult {
     const normalizedName = normalizeName(name)
     if (!normalizedName) {
-      return { ok: false, message: 'Project name cannot be empty.' }
+      return { ok: false, message: '專案名稱不可為空。' }
     }
 
     const projectId = allocateProjectId(store.projects, this.idGenerator)
     if (!projectId) {
-      return { ok: false, message: 'A unique local project identity could not be allocated.' }
+      return { ok: false, message: '無法為專案建立不重複的識別碼。' }
     }
 
     const nextStore: AuthoringProjectStoreV1 = {
@@ -432,7 +432,7 @@ export class LocalStorageAuthoringProjectRepository
     }
     return this.save(nextStore, options?.requirePersistence)
       ? { ok: true, store: nextStore }
-      : { ok: false, message: 'The new project could not be saved.' }
+      : { ok: false, message: '無法保存新專案。' }
   }
 
   exportPortableProject(project: AuthoringProjectV1): string {
@@ -471,7 +471,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'QUARANTINED_IMPORT_INVALID',
-        message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+        message: '無法辨識這份隔離草稿備份，原有專案未變更。',
       }
     }
     // Read-only: no storage access, no ID allocation.
@@ -497,7 +497,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'QUARANTINED_IMPORT_INVALID',
-        message: 'The quarantined drafts backup is not recognized. Existing projects were not changed.',
+        message: '無法辨識這份隔離草稿備份，原有專案未變更。',
       }
     }
 
@@ -539,7 +539,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'PERSISTENCE_FAILED',
-        message: 'The quarantined drafts could not be saved. Existing projects were not changed.',
+        message: '無法保存隔離草稿，原有專案未變更。',
       }
     }
     return {
@@ -567,7 +567,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'PROJECT_ID_ALLOCATION_FAILED',
-        message: 'A fresh local project identity could not be allocated.',
+        message: '無法為匯入的專案建立新的識別碼。',
       }
     }
 
@@ -580,7 +580,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'PROJECT_LOCAL_IDENTITY_INVALID',
-        message: 'The saved Continuity Review batch belongs to a different project.',
+        message: '檔案內的連貫性審閱屬於另一個專案。',
       }
     }
 
@@ -599,7 +599,7 @@ export class LocalStorageAuthoringProjectRepository
       return {
         ok: false,
         code: 'PERSISTENCE_FAILED',
-        message: 'The imported project could not be saved. Existing projects were not changed.',
+        message: '無法保存匯入的專案，原有專案未變更。',
       }
     }
     return { ok: true, store: nextStore, importedProjectId }

@@ -142,7 +142,7 @@ export function evaluateBatchContinuity(
     const unmatched = setups.filter((entry) => !window.some((target) => chapterText(target).includes(comparable(entry.text))))
     if (unmatched.length) warnings.push({
       code: 'SETUP_PAYOFF_UNCLEAR', chapterSequence: chapter.sequence, sourceChapterSequences: [previous.sequence], evidence: unmatched,
-      message: `第 ${previous.sequence} 章的伏筆／hook 未在第 ${window.map((target) => target.sequence).join('、')} 章找到相同文字；可能延後回收或已改寫，請人工追蹤，不會自動更改 Story Bible。`,
+      message: `第 ${previous.sequence} 章的伏筆或章末懸念未在第 ${window.map((target) => target.sequence).join('、')} 章找到相同文字；可能延後回收或已改寫，請人工追蹤，不會自動更改故事設定集。`,
     })
   })
   return {

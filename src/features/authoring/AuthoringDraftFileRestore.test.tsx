@@ -44,12 +44,12 @@ function setup(idGenerator: () => string = () => 'restored-c', storage: Storage 
 }
 
 async function exportBAndSelectA() {
-  fireEvent.change(screen.getByLabelText('Current Project'), { target: { value: 'project-b' } })
+  fireEvent.change(screen.getByLabelText('目前專案'), { target: { value: 'project-b' } })
   fireEvent.click(screen.getByRole('button', { name: '匯出草稿 JSON' }))
   await waitFor(() => expect(screen.getByRole('button', { name: '匯出草稿 JSON' })).toBeEnabled())
-  fireEvent.change(screen.getByLabelText('Current Project'), { target: { value: 'project-a' } })
+  fireEvent.change(screen.getByLabelText('目前專案'), { target: { value: 'project-a' } })
   const before = window.localStorage.getItem(storageKey)
-  fireEvent.change(screen.getByLabelText('Import Project file'), { target: { files: [new File(['synthetic'], 'draft.json')] } })
+  fireEvent.change(screen.getByLabelText('匯入專案檔案'), { target: { files: [new File(['synthetic'], 'draft.json')] } })
   return before
 }
 
@@ -69,7 +69,7 @@ describe('Draft JSON file restore', () => {
     act(() => { confirm.click(); confirm.click() })
     expect(save).toHaveBeenCalledTimes(1)
     expect(ids).toHaveBeenCalledTimes(3)
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     const loaded = repository.load()
     const original = JSON.parse(before ?? '{}')
     expect(loaded.ok).toBe(true)
@@ -83,7 +83,7 @@ describe('Draft JSON file restore', () => {
     expect(loaded.store.projects[2].session.targetPublishedBookId).toBeUndefined()
     view.unmount()
     render(<AuthoringPreviewScreen {...props} />)
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     expect(screen.getByLabelText('草稿標題')).toHaveValue('合成草稿 B')
   })
 
@@ -93,7 +93,7 @@ describe('Draft JSON file restore', () => {
     await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
     const save = vi.spyOn(repository, 'save')
     fireEvent.click(screen.getByRole('button', { name: '取消匯入' }))
-    fireEvent.change(screen.getByLabelText('Import Project file'), { target: { files: [] } })
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), { target: { files: [] } })
     expect(screen.queryByRole('region', { name: '草稿 JSON 還原預覽' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByLabelText('草稿標題')).toHaveValue('合成草稿 A')
@@ -106,7 +106,7 @@ describe('Draft JSON file restore', () => {
     const before = await exportBAndSelectA()
     await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
     read.mockResolvedValueOnce({ ok: true, text: JSON.stringify({ title: '錯誤輸入', genre: '合成', chapters: [], bookId: 'not-allowed' }) })
-    fireEvent.change(screen.getByLabelText('Import Project file'), { target: { files: [new File(['bad'], 'bad.json')] } })
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), { target: { files: [new File(['bad'], 'bad.json')] } })
     expect(await screen.findByRole('alert')).toHaveTextContent('不支援欄位')
     expect(screen.queryByRole('button', { name: '確認另存新專案' })).not.toBeInTheDocument()
     expect(window.localStorage.getItem(storageKey)).toBe(before)
@@ -119,11 +119,11 @@ describe('Draft JSON file restore', () => {
     const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('synthetic quota', 'QuotaExceededError') })
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
     expect(screen.getByRole('alert')).toHaveTextContent('原有作品保留')
-    expect(screen.getByLabelText('Current Project')).toHaveValue('project-a')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('project-a')
     expect(window.localStorage.getItem(storageKey)).toBe(before)
     storage.mockRestore()
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     expect(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').projects).toHaveLength(3)
   })
 
@@ -137,7 +137,7 @@ describe('Draft JSON file restore', () => {
     expect(screen.getByRole('region', { name: '草稿 JSON 還原預覽' })).toBeInTheDocument()
     expect(window.localStorage.getItem(storageKey)).toBe(before)
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     expect(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').projects).toHaveLength(3)
   })
 
@@ -167,7 +167,7 @@ describe('Draft JSON file restore', () => {
     })
     expect(await screen.findByRole('button', { name: '產生草稿預覽' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     expect(create).toHaveBeenCalledTimes(1)
   })
 
@@ -187,7 +187,7 @@ describe('Draft JSON file restore', () => {
     // mid-generation; the blocked file must not be read silently.
     act(() => {
       fireEvent.submit(form as HTMLFormElement)
-      fireEvent.change(screen.getByLabelText('Import Project file'), {
+      fireEvent.change(screen.getByLabelText('匯入專案檔案'), {
         target: { files: [new File(['blocked'], 'blocked.json')] },
       })
     })
@@ -199,7 +199,7 @@ describe('Draft JSON file restore', () => {
       generations.shift()?.({ ok: false, status: 'provider_error', message: 'not used' })
     })
     expect(await screen.findByRole('button', { name: '產生草稿預覽' })).toBeEnabled()
-    fireEvent.change(screen.getByLabelText('Import Project file'), {
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), {
       target: { files: [new File(['synthetic'], 'draft.json')] },
     })
     await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
@@ -212,7 +212,7 @@ describe('Draft JSON file restore', () => {
     const before = await exportBAndSelectA()
     await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('unique local project identity')
+    expect(screen.getByRole('alert')).toHaveTextContent('不重複的識別碼')
     expect(window.localStorage.getItem(storageKey)).toBe(before)
   })
 
@@ -224,13 +224,13 @@ describe('Draft JSON file restore', () => {
     const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('synthetic quota', 'QuotaExceededError') })
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
     expect(screen.getByRole('alert')).toHaveTextContent('原有作品保留')
-    expect(screen.getByLabelText('Current Project')).toHaveValue('project-a')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('project-a')
     expect(window.localStorage.getItem(storageKey)).toBe(before)
     expect(resilient.getItem(storageKey)).toBe(before)
     expect(resilient.getSnapshot()).toBe(false)
     storage.mockRestore()
     fireEvent.click(screen.getByRole('button', { name: '確認另存新專案' }))
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
     expect(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}').projects).toHaveLength(3)
     const loaded = repository.load()
     expect(loaded.ok).toBe(true)
@@ -251,20 +251,20 @@ describe('Draft JSON file restore', () => {
     const after = JSON.parse(window.localStorage.getItem(storageKey) ?? '{}')
     expect(after.projects.slice(0, 3)).toEqual(beforeConfirmation.projects)
     expect(after.projects).toHaveLength(4)
-    expect(screen.getByLabelText('Current Project')).toHaveValue('restored-c')
+    expect(screen.getByLabelText('目前專案')).toHaveValue('restored-c')
   })
 
   it('guards overlapping reads and ignores a late file result after switching projects', async () => {
     const { read, repository } = setup()
     let complete: (result: { ok: true; text: string }) => void = () => {}
     read.mockImplementation(() => new Promise((resolve) => { complete = resolve }))
-    const input = screen.getByLabelText('Import Project file')
+    const input = screen.getByLabelText('匯入專案檔案')
     act(() => {
       fireEvent.change(input, { target: { files: [new File(['one'], 'one.json')] } })
       fireEvent.change(input, { target: { files: [new File(['two'], 'two.json')] } })
     })
     expect(read).toHaveBeenCalledTimes(1)
-    fireEvent.change(screen.getByLabelText('Current Project'), { target: { value: 'project-b' } })
+    fireEvent.change(screen.getByLabelText('目前專案'), { target: { value: 'project-b' } })
     const before = window.localStorage.getItem(storageKey)
     const save = vi.spyOn(repository, 'save')
     await act(async () => { complete({ ok: true, text: exportDraftJson(session('遲到備份').draft) }) })
@@ -278,7 +278,7 @@ describe('Draft JSON file restore', () => {
   it('captures selected files before clearing a live file list', async () => {
     const { read } = setup()
     read.mockResolvedValueOnce({ ok: true, text: exportDraftJson(session('合成備份').draft) })
-    const input = screen.getByLabelText('Import Project file') as HTMLInputElement
+    const input = screen.getByLabelText('匯入專案檔案') as HTMLInputElement
     const selected = new File(['synthetic'], 'draft.json')
     const liveFiles = [selected]
     Object.defineProperty(input, 'files', { configurable: true, get: () => liveFiles })
@@ -294,11 +294,11 @@ describe('Draft JSON file restore', () => {
     const before = window.localStorage.getItem(storageKey)
     const huge = new File(['synthetic'], 'large.json')
     Object.defineProperty(huge, 'size', { value: 15 * 1024 * 1024 + 1 })
-    fireEvent.change(screen.getByLabelText('Import Project file'), { target: { files: [huge] } })
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), { target: { files: [huge] } })
     expect(screen.getByRole('alert')).toHaveTextContent('15 MB')
     expect(read).not.toHaveBeenCalled()
     read.mockResolvedValueOnce({ ok: true, text: exportDraftJson(session('<script>synthetic()</script>').draft) })
-    fireEvent.change(screen.getByLabelText('Import Project file'), { target: { files: [new File(['safe JSON'], 'literal.json')] } })
+    fireEvent.change(screen.getByLabelText('匯入專案檔案'), { target: { files: [new File(['safe JSON'], 'literal.json')] } })
     const preview = await screen.findByRole('region', { name: '草稿 JSON 還原預覽' })
     expect(within(preview).getByText('<script>synthetic()</script>')).toBeInTheDocument()
     expect(preview.querySelector('script')).toBeNull()

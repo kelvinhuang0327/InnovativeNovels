@@ -15,7 +15,7 @@ describe('BrowserClipboardAdapter', () => {
     const adapter = new BrowserClipboardAdapter(undefined)
 
     await expect(adapter.writeText('Agent prompt')).rejects.toThrow(
-      'Clipboard API unavailable.',
+      '這個環境無法使用剪貼簿。',
     )
   })
 })

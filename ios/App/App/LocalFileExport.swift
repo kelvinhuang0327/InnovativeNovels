@@ -37,9 +37,12 @@ class LocalFileExportPlugin: CAPPlugin, CAPBridgedPlugin {
               !filename.contains(where: { $0 == "/" || $0 == "\\" || $0.unicodeScalars.contains(where: { $0.value < 32 }) }),
               filename != ".", filename != "..",
               let content = call.getString("content"), !content.isEmpty,
-              let data = content.data(using: .utf8), data.count <= 15 * 1024 * 1024,
               let mime = call.getString("mimeType"),
-              (mime == "application/json" && filename.hasSuffix(".json")) || (mime == "text/plain" && filename.hasSuffix(".txt")) else {
+              let suffix = ["application/json": ".json", "text/plain": ".txt", "application/epub+zip": ".epub"][mime],
+              filename.hasSuffix(suffix),
+              // An EPUB arrives as Base64.
+              let data = mime == "application/epub+zip" ? Data(base64Encoded: content) : content.data(using: .utf8),
+              !data.isEmpty, data.count <= 15 * 1024 * 1024 else {
             call.reject("The export file is invalid or exceeds 15 MB.", "INVALID_EXPORT")
             return
         }
@@ -60,7 +63,11 @@ class LocalFileExportPlugin: CAPPlugin, CAPBridgedPlugin {
         let chosenName = availableName(filename, in: exportFolder)
         // Preview/cancel/reopen must not create or remove files. Keep the snapshot in memory.
         activeCall = call
-        let controller = LocalExportPreviewController(filename: chosenName, content: content)
+        let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+        let shownContent = mime == "application/epub+zip"
+            ? "EPUB 電子書，大小 \(size)。儲存後可用電子書閱讀 App 開啟。"
+            : content
+        let controller = LocalExportPreviewController(filename: chosenName, content: shownContent)
         let navigation = UINavigationController(rootViewController: controller)
         navigation.isModalInPresentation = true
         controller.onCancel = { [weak self] in self?.finish(["status": "cancelled"]) }
